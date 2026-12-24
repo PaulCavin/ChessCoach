@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import sqlite3
 
 import chess
@@ -53,8 +54,11 @@ def as_json(data: object) -> str:
 
 
 def french(san: str) -> str:
-    """Notation française pour l'affichage : roi R, dame D, tour T, fou F, cavalier C."""
-    return san.translate(str.maketrans("KQRBN", "RDTFC"))
+    """Notation française pour l'affichage : roi R, dame D, tour T, fou F, cavalier C.
+
+    python-chess 2 écrit « 7... Fb6 » et la version 1 « 7...Fb6 » : on garde une seule forme.
+    """
+    return re.sub(r"\.\.\. ?", "... ", san).translate(str.maketrans("KQRBN", "RDTFC"))
 
 
 def elo_text(e: Estimate) -> str:
