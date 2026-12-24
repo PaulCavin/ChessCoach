@@ -1,12 +1,15 @@
 // L'API de Chess.com répond-elle à l'appli depuis un navigateur ? Essai réel, lancé par la CI à titre d'information.
 //   node tests/app/chesscom_live.cjs https://paulcavin.github.io [pseudo public]
-const { chromium } = require("playwright");
+const { chromium, devices } = require("playwright");
 
 const [origin, player = "erik"] = process.argv.slice(2);
 
 (async () => {
   const browser = await chromium.launch();
-  const page = await browser.newPage();
+  const page = await (await browser.newContext(devices["Pixel 7"])).newPage();
+  page.on("response", (r) => {
+    if (!r.url().startsWith(origin)) console.log(r.status(), r.url(), JSON.stringify(r.headers()["access-control-allow-origin"] ?? null));
+  });
   await page.route(`${origin}/**`, (route) => route.fulfill({ contentType: "text/html", body: "<title>essai</title>" }));
   await page.goto(`${origin}/`);
   const results = await page.evaluate(async (base) => {
