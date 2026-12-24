@@ -622,5 +622,7 @@ ordre, à 211 (1400 → 1550), 130, 86 puis 64 points (1850 → 2000) pour 150 a
 à ±70. Aucun niveau n'est donc corrigé. Les niveaux au-dessus de 1700 sont plus serrés que leur étiquette, et la
 version Termux surestime son adversaire à 1700. Les niveaux 2200 et 2400 n'ont pas été contrôlés.
 
-**Reste à vérifier.** Un vrai téléphone. L'import direct dépend des réponses de Chess.com aux navigateurs : des
-développeurs signalent des refus intermittents, d'où les nouveaux essais et le collage de PGN en secours.
+**Reste à vérifier.** Un vrai téléphone, et l'import direct depuis Chess.com. L'API autorise les autres sites
+(`access-control-allow-origin: *`, contrôlé par la CI), mais elle refuse un navigateur automatisé lancé depuis un
+serveur : l'essai complet n'a donc pas pu être fait. Des développeurs signalent aussi des refus intermittents. D'où les
+nouveaux essais automatiques et, en secours, l'import d'un PGN.

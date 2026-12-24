@@ -29,13 +29,11 @@ jobs:
           npm install --no-save --no-package-lock playwright@1
           npx playwright install --with-deps chromium
           node tests/app/e2e.cjs "$RUNNER_TEMP/www"
-      - name: Chess.com accepte les requêtes venant d'un navigateur (information)
+      - name: Chess.com autorise toujours les autres sites à lire son API (information)
         continue-on-error: true
         run: |
-          # Même requête, identifiée comme le fait la version Python : dit si Chess.com autorise les autres sites.
           curl -sS -o /dev/null -D - -A "chesscoach-ci" -H "Origin: https://paulcavin.github.io" \
-            https://api.chess.com/pub/player/erik/games/archives | grep -iE "^(HTTP|access-control|cf-mitigated|server)"
-          node tests/app/chesscom_live.cjs https://paulcavin.github.io
+            https://api.chess.com/pub/player/erik/games/archives | tr -d '\r' | grep -ix "access-control-allow-origin: \*"
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: test
