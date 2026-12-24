@@ -510,3 +510,68 @@ moments critiques contre 2105 auparavant, soit ~0,7 % de coups à la frontière
 des 100 cp qui changent de côté. Sans effet sur l'usage ; à garder en tête
 pour le jeu d'évaluation (comparer des verdicts, pas des centipions exacts) et
 pour la future appli JavaScript (Stockfish WASM donnera des écarts du même ordre).
+
+---
+
+## D-018 — Parcours d'apprentissage par étapes (2026-12-24, adoptée)
+
+**Contexte.** Demande de l'utilisateur : s'inspirer des vidéos YouTube de coaching et de parties pédagogiques pour
+faire une vraie application d'apprentissage, du débutant au joueur confirmé. Jusqu'ici, le coach ne partait que des
+parties Chess.com déjà jouées : rien à faire pour quelqu'un qui débute.
+
+**Sources.** Les vidéos n'ont pas été visionnées : l'étude s'appuie sur les titres, descriptions et notes publiées par
+des spectateurs. Ce qui en est retenu :
+- *Building Habits* (chessbrah, Aman Hambleton) : peu de règles par tranche d'Elo, et des interdits au début ;
+- *Chess Fundamentals* (John Bartholomew) : pièces non défendues, coordination, erreurs typiques, échanges ;
+- parties commentées de Daniel Naroditsky : passer en revue échecs, prises et menaces, « et si je le jouais quand même ? » ;
+- ChessDojo : rejouer contre un adversaire à partir d'une position donnée.
+
+**Choix.**
+- `learn/curriculum.py` : 5 étapes, 25 leçons. Une leçon = une idée, une question à se poser en partie, des exercices
+  ou une partie modèle où l'on devine les coups, parfois une position à jouer contre le coach.
+- Textes et positions propres au projet, aucune transcription : les vidéos sont protégées, on renvoie vers elles.
+  La plupart des positions tactiques viennent des parties du tournoi de calibration (D-019). Les quatre parties
+  modèles sont historiques ; leurs commentaires sont écrits pour le projet.
+- L'oracle reste Stockfish : `python -m chesscoach.learn.check` vérifie chaque solution. Aucun LLM.
+- Une leçon est acquise à 80 % de réussite du premier coup (seuil de D-013) et revient selon FSRS, une carte par leçon.
+- Données dans `data/learning.sqlite`, **fichier séparé** : ni le schéma de la base principale, ni la taxonomie, ni le
+  format de la mémoire ne changent. Le parcours marche sans compte Chess.com.
+- Notation française des coups (R, D, T, F, C) dans ces pages.
+
+**Raison.** Rester dans l'architecture de D-016 (Termux) rend le parcours utilisable tout de suite. Le contenu est
+déclaratif : il se reprendra tel quel dans une future appli.
+
+---
+
+## D-019 — Elo estimé par le jeu, adversaires calibrés (2026-12-24, adoptée)
+
+**Contexte.** Demande de l'utilisateur : juger l'Elo du joueur par le jeu.
+
+**Options.**
+1. Déduire l'Elo de la qualité des coups d'une partie — rejetée comme source du chiffre : même un réseau entraîné sur
+   des parties Lichess se trompe de 182 points en moyenne (arXiv 2409.11506), et le projet n'a pas de données pour
+   calibrer une telle formule.
+2. Des résultats contre des adversaires de force connue — **retenue**.
+
+**Choix.**
+- `play/bots.py` : 14 adversaires de 600 à 2400. À partir de 1400, bridage officiel de Stockfish (`UCI_Elo`). En
+  dessous, coup tiré au sort parmi les coups notés à profondeur 3, avec une « température » d'autant plus haute que
+  l'adversaire est faible.
+- Calibration (`play/calibrate.py`) : 2 360 parties utiles entre températures et ancres `UCI_Elo` 1320 et 1500.
+
+| Température | 900 | 500 | 320 | 220 | 150 | 100 | 60 |
+|---|---|---|---|---|---|---|---|
+| Elo mesuré | 604 | 658 | 713 | 795 | 888 | 1000 | 1252 |
+| Écart-type | 43 | 34 | 29 | 26 | 28 | 24 | 19 |
+
+- `play/rating.py` : estimation bayésienne sur grille, écart-type initial de 350 autour du niveau déclaré, poids
+  réduit de 5 % par partie plus récente. Fourchette à 90 % toujours affichée, « provisoire » avant 5 parties.
+  Sur joueurs simulés partis de 1000, après 20 parties : biais inférieur à 25 points de 400 à 2000, erreur typique de
+  75 à 100 points. Après 5 parties, un joueur à 2000 est encore sous-estimé de près de 280 points.
+- Après la partie, bilan à profondeur 12 avec les règles de D-006, et renvoi vers la leçon qui travaille l'erreur.
+
+**Limite connue.** L'échelle est celle de Stockfish, mesurée entre programmes. Seul repère humain disponible : le
+corpus de D-005 (joueur à ~790 en rapid Chess.com) perd 77 cp par coup, notre adversaire à 1000 en perd 82
+(profondeur 12). L'échelle semble donc plus haute que Chess.com d'environ 200 points à ce niveau. C'est un seul
+joueur : l'écart est annoncé à l'écran, pas corrigé. Les seuils des étapes (800, 1100, 1400, 1800) en tiennent compte.
+À revoir dès que l'utilisateur aura joué une dizaine de parties contre le coach, en comparant avec sa cote.

@@ -38,6 +38,18 @@ la fluidité de la prose.
 6. **Rappel espacé** — un planificateur FSRS révise chaque type d'erreur ; un type est considéré
    acquis quand votre réussite dépasse 80 % **et** que le motif recule dans vos parties réelles.
 
+## Le parcours : apprendre du débutant au joueur confirmé
+
+La page `/learn` marche sans compte Chess.com et sans LLM :
+
+- **25 leçons en 5 étapes**, de « ne plus donner ses pièces » aux finales de précision. Chaque leçon tient en une
+  idée, une question à se poser en partie et quelques exercices vérifiés par Stockfish, avec un lien vers les vidéos
+  de coachs dont la méthode l'a inspirée. Quatre sont des parties historiques où l'on devine les coups.
+- **Un Elo estimé par le jeu** : des parties contre 14 adversaires calibrés, de 600 à 2400. La fourchette d'incertitude
+  est toujours affichée. L'échelle est celle de Stockfish, pas celle de Chess.com (voir D-019).
+- **Un bilan après chaque partie**, qui renvoie vers la leçon correspondant à l'erreur.
+- **Neuf positions à jouer** contre le coach : mats élémentaires, finales de pions, Lucena, Philidor.
+
 ## Installation
 
 Prérequis : Python 3.11+, et c'est tout (Stockfish est téléchargé par le script).
@@ -75,6 +87,8 @@ votre machine (`127.0.0.1`). Les pages :
 
 | Page | Contenu |
 |---|---|
+| `/learn` | parcours : Elo estimé, leçon du jour, les 5 étapes |
+| `/play` | partie contre le coach, qui compte pour l'Elo |
 | `/` | vos dernières parties analysées |
 | `/game/<n>` | bilan interactif : échiquier jouable, courbe d'éval, moments critiques, mode « à toi de jouer », exercice |
 | `/puzzle` | puzzles Lichess du type d'erreur le plus en retard, résolus dans l'échiquier |
@@ -83,6 +97,8 @@ votre machine (`127.0.0.1`). Les pages :
 Autres commandes utiles :
 
 ```bash
+python -m chesscoach.learn.check                   # vérifie toutes les leçons avec Stockfish
+python -m chesscoach.play.calibrate                # rejoue le tournoi de calibration des adversaires
 python -m chesscoach.puzzles.lichess --min-rating 600 --max-rating 1400 --limit-per-tag 400
                                                    # base Lichess CC0, filtrée en flux (~2 500 puzzles, 1 Mo)
 python -m chesscoach.cli.review   --username <pseudo>   # plan de révision du jour (FSRS)
@@ -104,7 +120,7 @@ jamais le PGN complet ni des données personnelles.
 n'importe quel éditeur : une note par type d'erreur (occurrences, réussite, état FSRS, prochaine
 révision), une note par session, un profil. Chaque fichier se termine par une section `## Notes`
 qui **vous appartient** : le programme la relit et ne la réécrit jamais. Les données de
-référence sont dans SQLite (`data/chesscoach.sqlite`, un seul fichier à sauvegarder).
+référence sont dans SQLite : `data/chesscoach.sqlite`, et `data/learning.sqlite` pour le parcours.
 
 ## La taxonomie
 
@@ -123,6 +139,8 @@ chesscoach/
   taxonomy/    les 10 types d'erreurs et leurs règles déterministes
   agents/      faits → prompt versionné → LLM → critique (code)
   memory/      mémoire d'apprenant Markdown, FSRS, sortie d'un type
+  learn/       parcours : leçons, parties modèles, progression
+  play/        adversaires calibrés, parties contre le coach, Elo estimé
   puzzles/     import Lichess filtré, sélection par type
   report/      rapport Markdown, bilans HTML, échiquier interactif, progression
   eval/        jeu d'évaluation : affirmations à accepter / rejeter
