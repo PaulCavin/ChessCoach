@@ -31,11 +31,7 @@ jobs:
           node tests/app/e2e.cjs "$RUNNER_TEMP/www"
       - name: Chess.com accepte les requêtes venant d'un navigateur (information)
         continue-on-error: true
-        run: |
-          for path in archives 2024/01; do
-            curl -sS -o /dev/null -D - -H "Origin: https://paulcavin.github.io" \
-              "https://api.chess.com/pub/player/erik/games/$path" | grep -iE "^(HTTP|access-control)"
-          done
+        run: node tests/app/chesscom_live.cjs https://paulcavin.github.io
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: test
