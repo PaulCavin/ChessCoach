@@ -1,0 +1,48 @@
+# Installation neuve comme dans le README, puis tests et chaîne complète jusqu'aux bilans.
+name: tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  installation:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, macos-15-intel]
+        python: ["3.12"]
+        include:
+          - os: ubuntu-latest
+            python: "3.11"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          pip install -e ".[dev]"
+      - run: sh scripts/install_stockfish.sh
+      - run: |
+          . .venv/bin/activate
+          pytest
+      - name: Analyse réelle jusqu'aux bilans (parties d'exemple)
+        run: |
+          . .venv/bin/activate
+          python - <<'EOF'
+          from pathlib import Path
+          from chesscoach.ingest.chesscom import renumber_games
+          from tests.test_engine_unavailable import _db_with_games
+          text = Path("tests/fixtures/sample_chesscom.pgn").read_text(encoding="utf-8")
+          conn = _db_with_games("data/ci.sqlite", text)
+          renumber_games(conn, "coachtest")
+          conn.commit()
+          EOF
+          python -m chesscoach.cli.update --username coachtest --db data/ci.sqlite --workers 2
+          test -s reports/html/game_1.html && test -s reports/html/progress.html
+          python -c "import sqlite3; n = sqlite3.connect('data/ci.sqlite').execute('select count(*) from analysed_games').fetchone()[0]; assert n == 2, n"
