@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ChessCoach</title>
+<meta name="description" content="Coach d'échecs qui marche hors connexion : leçons, parties, tactique et bilans.">
+<meta name="theme-color" content="#141412">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="pieces" hidden></div>
+<main id="view" tabindex="-1"><p class="muted">Chargement…</p></main>
+<nav id="nav" aria-label="Sections">
+<a href="#/" data-tab=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V5m0 1h12l-3 4 3 4H5"/></svg>Parcours</a>
+<a href="#/play" data-tab="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20h8M9 20l1-8h4l1 8M8.5 12h7M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8"/></svg>Jouer</a>
+<a href="#/train" data-tab="train"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Exercices</a>
+<a href="#/games" data-tab="games"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Mes parties</a>
+</nav>
+<noscript>ChessCoach a besoin de JavaScript.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

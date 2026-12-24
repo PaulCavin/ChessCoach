@@ -575,3 +575,52 @@ corpus de D-005 (joueur à ~790 en rapid Chess.com) perd 77 cp par coup, notre a
 (profondeur 12). L'échelle semble donc plus haute que Chess.com d'environ 200 points à ce niveau. C'est un seul
 joueur : l'écart est annoncé à l'écran, pas corrigé. Les seuils des étapes (800, 1100, 1400, 1800) en tiennent compte.
 À revoir dès que l'utilisateur aura joué une dizaine de parties contre le coach, en comparant avec sa cote.
+
+---
+
+## D-020 — Appli Android autonome, sans Termux (2026-12-24, choix de l'utilisateur)
+
+**Contexte.** D-016 prévoyait Termux d'abord, puis une appli JavaScript « après usage réel ». L'utilisateur a choisi
+de lancer l'appli autonome tout de suite : cette décision remplace l'ordre de D-016. La version Termux reste.
+
+**Options.**
+1. APK natif — écarté pour l'instant : signature, distribution hors Play Store et réglage « sources inconnues ».
+2. **Appli web installable (PWA)** — retenue : Chrome l'installe comme une appli, elle se met à jour seule et marche
+   hors connexion. Les mêmes fichiers pourront être emballés dans un APK plus tard.
+
+**Choix.**
+- `app/` : fichiers statiques, modules JavaScript sans framework ni étape de compilation. Publication sur GitHub Pages
+  par `.github/workflows/app.yml`, après les tests. Le service worker copie tous les fichiers à l'installation ; une
+  mise à jour attend l'ouverture suivante.
+- **Oracle inchangé** : Stockfish 19 « lite » en WebAssembly (GPL v3, fichiers et licence dans `app/vendor/`) et
+  chess.js pour les règles. Aucun LLM dans l'appli.
+- **Une seule source** : `python -m chesscoach.app.build` exporte leçons, adversaires et échiquier depuis le code
+  Python. Le reste (Elo, FSRS, pertes, classification D-006) est porté à la main et comparé à la version Python sur des
+  cas tirés au sort : `tests/app/vectors.json`, 24 parties, chaque coup classé.
+- **Données** dans IndexedDB, sur le téléphone seulement, avec sauvegarde et restauration par fichier. Rien n'est
+  envoyé, sauf la demande des parties à l'API publique de Chess.com. Ni la base SQLite, ni la taxonomie, ni la mémoire
+  d'apprenant ne changent ; les deux versions ne partagent pas leurs données.
+- **Rejouer mes erreurs** : une carte FSRS par type d'erreur, comme en D-013. Différence : le moteur étant là, un autre
+  coup que le meilleur est évalué (moins de 50 centipions perdus : bon ; moins de 100 : moyen ; sinon : à revoir).
+- **Tactique hors connexion** : positions tirées des parties du tournoi de calibration (`chesscoach/app/puzzles.py`),
+  gardées si un seul coup convient (200 centipions devant le deuxième, profondeur 18) : 815 positions en neuf thèmes. La base Lichess (D-014) reste
+  dans la version Python.
+- Différence assumée avec python-chess : la triple répétition est constatée sur l'échiquier, pas réclamée un coup plus tôt.
+
+**Force des adversaires.** Les niveaux de D-019 ont été mesurés avec Stockfish 17.1 natif. Contrôle : le même
+adversaire joué par le moteur de l'appli contre sa version native, 120 parties par niveau sauf mention.
+
+| Niveau | 600 | 800 | 1000 | 1250 | 1400 | 1550 | 1700 | 1850 | 2000 |
+|---|---|---|---|---|---|---|---|---|---|
+| Écart de l'appli (Elo) | +17 | +58 | +26 | +44 | −12 | −29 | +130 | +17 | −17 |
+| Marge à 95 % | ±26 | ±35 | ±42 | ±43 | ±59 | ±85 | ±61 | ±81 | ±57 |
+
+(60 parties seulement à 1550 et 1850 ; à 1700, l'écart a été retrouvé sur 60 autres parties.)
+
+L'écart à 1700 vient de la version native, pas de l'appli : dans l'appli, les niveaux voisins se suivent dans le bon
+ordre, à 211 (1400 → 1550), 130, 86 puis 64 points (1850 → 2000) pour 150 annoncés, 120 parties par paire, marge de ±55
+à ±70. Aucun niveau n'est donc corrigé. Les niveaux au-dessus de 1700 sont plus serrés que leur étiquette, et la
+version Termux surestime son adversaire à 1700. Les niveaux 2200 et 2400 n'ont pas été contrôlés.
+
+**Reste à vérifier.** Un vrai téléphone. L'import direct dépend des réponses de Chess.com aux navigateurs : des
+développeurs signalent des refus intermittents, d'où les nouveaux essais et le collage de PGN en secours.

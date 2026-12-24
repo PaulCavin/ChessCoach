@@ -1,0 +1,65 @@
+# Appli Android autonome (D-020) : tests, puis mise en ligne sur GitHub Pages depuis main.
+# À activer une fois dans le dépôt : Settings > Pages > Source : GitHub Actions.
+name: app
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pip install -e ".[dev]"
+      - run: pytest tests/test_app.py tests/test_learning.py
+      - run: node --test tests/app/*.test.mjs
+      - run: python -m chesscoach.app.build --site "$RUNNER_TEMP/www/ChessCoach"
+      - name: Parcours complet sur un téléphone simulé, hors connexion compris
+        run: |
+          npm install --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
+          node tests/app/e2e.cjs "$RUNNER_TEMP/www"
+      - name: Chess.com accepte les requêtes venant d'un navigateur (information)
+        continue-on-error: true
+        run: |
+          for path in archives 2024/01; do
+            curl -sS -o /dev/null -D - -H "Origin: https://paulcavin.github.io" \
+              "https://api.chess.com/pub/player/erik/games/$path" | grep -iE "^(HTTP|access-control)"
+          done
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - run: python -m chesscoach.app.build --site "$RUNNER_TEMP/site"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/site
+      - id: deployment
+        uses: actions/deploy-pages@v4

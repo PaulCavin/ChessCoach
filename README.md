@@ -62,9 +62,19 @@ sh scripts/install_stockfish.sh            # Stockfish 17.1 pour votre architect
 cp .env.example .env                        # clé d'API du LLM (facultatif, fichier ignoré par git)
 ```
 
+### Sur un téléphone Android, sans rien installer d'autre
+
+L'appli autonome vit dans `app/` : leçons, parties contre le coach, Elo estimé, tactique, import Chess.com et bilans, le
+tout sur le téléphone et hors connexion. Ouvrez **https://paulcavin.github.io/ChessCoach/** dans Chrome, puis menu ⋮ et
+« Ajouter à l'écran d'accueil ». Les données restent dans Chrome : pensez à la sauvegarde (Réglages).
+
+Pour la modifier : `python -m chesscoach.app.build` après un changement de leçon ou d'adversaire, puis
+`node --test tests/app/*.test.mjs`. La fusion dans `main` met le site à jour (une fois GitHub Pages activé : Settings >
+Pages > Source : GitHub Actions).
+
 ### Sur un téléphone Android (Termux)
 
-Le coach tourne entièrement sur le téléphone, sans serveur distant.
+La version Python complète, avec les puzzles Lichess et le LLM facultatif, sans serveur distant.
 
 ```bash
 pkg install -y git && git clone https://github.com/PaulCavin/ChessCoach && cd ChessCoach
