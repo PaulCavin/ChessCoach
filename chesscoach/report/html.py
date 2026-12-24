@@ -14,6 +14,11 @@ from pathlib import Path
 import chess
 import chess.svg
 
+try:
+    from chess.pgn import Arrow  # chess >= 2
+except ImportError:
+    from chess.svg import Arrow  # chess 1.x
+
 from chesscoach import db
 from chesscoach.agents.critic import abstention
 from chesscoach.agents.facts import build_facts
@@ -173,8 +178,8 @@ def static_board(fen: str, played: chess.Move, best: chess.Move, flip: bool) -> 
         coordinates=False,
         orientation=chess.BLACK if flip else chess.WHITE,
         arrows=[
-            chess.svg.Arrow(played.from_square, played.to_square, color="#e5533d"),
-            chess.svg.Arrow(best.from_square, best.to_square, color="#3ca63c"),
+            Arrow(played.from_square, played.to_square, color="#e5533d"),
+            Arrow(best.from_square, best.to_square, color="#3ca63c"),
         ],
         colors={"square light": "#eeeed2", "square dark": "#769656"},
     )
