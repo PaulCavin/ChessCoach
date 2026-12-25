@@ -510,3 +510,22 @@ moments critiques contre 2105 auparavant, soit ~0,7 % de coups à la frontière
 des 100 cp qui changent de côté. Sans effet sur l'usage ; à garder en tête
 pour le jeu d'évaluation (comparer des verdicts, pas des centipions exacts) et
 pour la future appli JavaScript (Stockfish WASM donnera des écarts du même ordre).
+
+
+---
+
+## D-017 — Analyse parallèle : des fils plutôt que des processus Python (2026-12-24, adoptée)
+
+**Contexte.** Avec `multiprocessing.Pool`, un Stockfish qui ne se lance pas faisait
+relancer les processus sans fin, et un processus tué en route (mémoire, Android)
+bloquait la commande pour toujours.
+
+**Choix.** Un fil par moteur (`ThreadPoolExecutor`) dans le processus principal. Les
+moteurs sont lancés avant toute analyse ; un échec, au lancement ou en route, devient
+`EngineUnavailable` : message court, remède, code de sortie 1. Les parties déjà
+analysées restent en base.
+
+**Raison.** Le calcul est dans les processus Stockfish, Python ne fait qu'attendre :
+24 parties à profondeur 14 avec 3 moteurs prennent 16,7 s contre 16,8 s avant. Un
+`ProcessPoolExecutor` a été essayé et rejeté : le fil interne de python-chess empêchait
+les processus de se terminer (constaté sous Python 3.13).

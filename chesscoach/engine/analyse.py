@@ -8,19 +8,21 @@ from __future__ import annotations
 
 import argparse
 import io
-import multiprocessing
 import os
+import queue
 import sqlite3
 import sys
 import time
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import chess
+import chess.engine
 import chess.pgn
 
 from chesscoach import db
 from chesscoach.engine.analysis import PositionEval
-from chesscoach.engine.stockfish import Stockfish
+from chesscoach.engine.stockfish import EngineUnavailable, Stockfish
 
 DEFAULT_DEPTH = 14
 
@@ -113,24 +115,6 @@ def load_evals(conn: sqlite3.Connection, game_id: int) -> list[PositionEval]:
     return result
 
 
-# --- exécution parallèle : un moteur par processus, écriture SQLite dans le parent ---
-
-_worker_engine: Stockfish | None = None
-_worker_depth = DEFAULT_DEPTH
-
-
-def _worker_init(binary: str | None, depth: int) -> None:
-    global _worker_engine, _worker_depth
-    _worker_engine = Stockfish(binary).__enter__()
-    _worker_depth = depth
-
-
-def _worker_run(item: tuple[int, str]) -> tuple[int, list[PositionEval], str]:
-    assert _worker_engine is not None
-    game_id, pgn = item
-    return game_id, analyse_pgn(pgn, _worker_engine, _worker_depth), _worker_engine.name
-
-
 def analyse_games(
     conn: sqlite3.Connection,
     items: list[tuple[int, str]],
@@ -140,23 +124,57 @@ def analyse_games(
     binary: str | None = None,
     log=lambda _: None,
 ) -> int:
+    """Analyse et enregistre les parties. ``EngineUnavailable`` si Stockfish ne se lance pas ou s'arrête en route ;
+    les parties déjà analysées restent en base."""
     if not items:
         return 0
+    workers = max(1, min(workers, len(items)))
+    engines: list[Stockfish] = []
+    executor = ThreadPoolExecutor(workers)
+    try:
+        # Lancés ici, un par un : si Stockfish ne marche pas, on échoue tout de suite et une seule fois.
+        for _ in range(workers):
+            engines.append(Stockfish(binary).__enter__())
+        return _run(conn, items, executor, engines, depth, log)
+    except chess.engine.EngineError as exc:
+        raise EngineUnavailable(
+            "Stockfish s'est arrêté pendant l'analyse (mémoire insuffisante ?). Les parties déjà analysées sont"
+            " conservées. Remède : relancer la même commande avec --workers 1."
+        ) from exc
+    finally:
+        for sf in engines:
+            sf.close()  # d'abord les moteurs : les analyses en cours s'interrompent au lieu d'être attendues
+        executor.shutdown(cancel_futures=True)
+
+
+def _run(
+    conn: sqlite3.Connection,
+    items: list[tuple[int, str]],
+    executor: ThreadPoolExecutor,
+    engines: list[Stockfish],
+    depth: int,
+    log,
+) -> int:
+    """Un moteur par fil : le calcul est dans les processus Stockfish, Python ne fait que les attendre.
+    L'écriture SQLite reste dans le fil appelant."""
     start = time.time()
+    idle: queue.SimpleQueue[Stockfish] = queue.SimpleQueue()
+    for sf in engines:
+        idle.put(sf)
+
+    def job(item: tuple[int, str]) -> tuple[int, list[PositionEval], str]:
+        sf = idle.get()
+        try:
+            return item[0], analyse_pgn(item[1], sf, depth), sf.name
+        finally:
+            idle.put(sf)
+
     done = 0
-    if workers <= 1:
-        with Stockfish(binary) as sf:
-            for game_id, pgn in items:
-                store_evals(conn, game_id, analyse_pgn(pgn, sf, depth), sf.name, depth)
-                done += 1
-                log(f"[{done}/{len(items)}] partie #{game_id} ({time.time() - start:.0f}s)")
-        return done
-    ctx = multiprocessing.get_context("spawn")
-    with ctx.Pool(workers, initializer=_worker_init, initargs=(binary, depth)) as pool:
-        for game_id, evals, name in pool.imap_unordered(_worker_run, items):
-            store_evals(conn, game_id, evals, name, depth)
-            done += 1
-            log(f"[{done}/{len(items)}] partie #{game_id} ({time.time() - start:.0f}s)")
+    for future in as_completed([executor.submit(job, item) for item in items]):
+        game_id, evals, name = future.result()
+        store_evals(conn, game_id, evals, name, depth)
+        done += 1
+        log(f"[{done}/{len(items)}] partie #{game_id} ({time.time() - start:.0f}s)")
     return done
 
 
@@ -176,8 +194,12 @@ def main(argv: Iterable[str] | None = None) -> int:
     items = select_games(
         conn, args.username, time_class=args.time_class, time_control=args.time_control, limit=args.limit
     )
-    print(f"{len(items)} partie(s) à analyser (profondeur {args.depth}, {args.workers} processus)")
-    n = analyse_games(conn, items, depth=args.depth, workers=args.workers, binary=args.stockfish, log=print)
+    print(f"{len(items)} partie(s) à analyser (profondeur {args.depth}, {args.workers} moteur(s))")
+    try:
+        n = analyse_games(conn, items, depth=args.depth, workers=args.workers, binary=args.stockfish, log=print)
+    except EngineUnavailable as exc:
+        print(f"ERREUR : {exc}", file=sys.stderr)
+        return 1
     print(f"{n} partie(s) analysée(s)")
     return 0
 
