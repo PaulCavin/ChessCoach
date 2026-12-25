@@ -12,6 +12,11 @@ import chess.engine
 from chesscoach.engine.analysis import PositionEval
 
 ENV_VAR = "CHESSCOACH_STOCKFISH"
+REMEDY = f"relancer « sh scripts/install_stockfish.sh », ou définir {ENV_VAR} avec le chemin d'un Stockfish qui marche"
+
+
+class EngineUnavailable(RuntimeError):
+    """Stockfish est absent ou ne se lance pas ; le message contient le remède."""
 
 
 def default_binary() -> str | None:
@@ -29,18 +34,31 @@ class Stockfish:
     def __init__(self, binary: str | None = None, *, threads: int = 1, hash_mb: int = 128):
         self.binary = binary or default_binary()
         if not self.binary:
-            raise FileNotFoundError(f"Stockfish introuvable : définir {ENV_VAR} ou placer le binaire dans bin/.")
+            raise EngineUnavailable(f"Stockfish introuvable. Remède : {REMEDY}.")
         self.threads, self.hash_mb = threads, hash_mb
         self._engine: chess.engine.SimpleEngine | None = None
 
     def __enter__(self) -> Stockfish:
-        self._engine = chess.engine.SimpleEngine.popen_uci(self.binary)
-        self._engine.configure({"Threads": self.threads, "Hash": self.hash_mb})
+        try:
+            self._engine = chess.engine.SimpleEngine.popen_uci(self.binary)
+            self._engine.configure({"Threads": self.threads, "Hash": self.hash_mb})
+        except (OSError, TimeoutError, chess.engine.EngineError) as exc:
+            self.close()
+            reason = str(exc) or exc.__class__.__name__
+            raise EngineUnavailable(
+                f"Stockfish ne se lance pas ({self.binary}) : {reason}. Remède : {REMEDY}."
+            ) from exc
         return self
 
     def __exit__(self, *exc: object) -> None:
         if self._engine:
             self._engine.quit()
+            self._engine = None
+
+    def close(self) -> None:
+        """Arrête le moteur sans attendre de réponse ; sans effet s'il est déjà mort."""
+        if self._engine:
+            self._engine.close()
             self._engine = None
 
     @property

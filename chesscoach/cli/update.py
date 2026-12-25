@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from chesscoach import db
+from chesscoach.engine import EngineUnavailable
 from chesscoach.engine.analyse import analyse_games, select_games
 from chesscoach.ingest.chesscom import ingest
 from chesscoach.report.html import build as build_html
@@ -39,7 +40,12 @@ def main(argv=None) -> int:
     try:
         added = ingest(conn, a.username, log=lambda m: print("   ", m))
     except (OSError, ValueError) as exc:  # réseau absent ou réponse illisible : on continue hors ligne
-        print(f"    ingestion impossible ({exc.__class__.__name__}) : on continue hors ligne")
+        reason = getattr(exc, "reason", exc)
+        print(f"    ingestion impossible : {exc.__class__.__name__} — {reason}")
+        if "CERTIFICATE" in str(reason).upper():
+            print("    -> certificats TLS manquants. Sur macOS (Python de python.org) : lancer une fois")
+            print('       open "/Applications/Python 3.12/Install Certificates.command"')
+        print("    on continue hors ligne")
         added = 0
     print(f"    {added} nouvelle(s) partie(s)")
 
@@ -49,7 +55,11 @@ def main(argv=None) -> int:
     import os
 
     workers = a.workers or max(1, (os.cpu_count() or 2) - 1)
-    n = analyse_games(conn, items, depth=a.depth, workers=workers, log=lambda m: print("   ", m))
+    try:
+        n = analyse_games(conn, items, depth=a.depth, workers=workers, log=lambda m: print("   ", m))
+    except EngineUnavailable as exc:
+        print(f"ERREUR : {exc}", file=sys.stderr)
+        return 1
     print(f"    {n} partie(s) analysée(s)")
 
     print("3/4 classification…", flush=True)

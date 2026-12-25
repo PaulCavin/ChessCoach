@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = [
-    "chess>=1.10",
+    "chess>=1.10,<3",
 ]
 
 [project.optional-dependencies]
@@ -24,6 +24,7 @@ include = ["chesscoach*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.ruff]
 line-length = 120

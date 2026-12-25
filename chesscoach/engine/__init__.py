@@ -12,7 +12,7 @@ from chesscoach.engine.analysis import (
     critical_moments,
     move_losses,
 )
-from chesscoach.engine.stockfish import Stockfish, default_binary
+from chesscoach.engine.stockfish import EngineUnavailable, Stockfish, default_binary
 
 __all__ = [
     "BLUNDER_CP",
@@ -21,6 +21,7 @@ __all__ = [
     "MATE_CP",
     "MISTAKE_CP",
     "CriticalMoment",
+    "EngineUnavailable",
     "MoveLoss",
     "PositionEval",
     "Stockfish",
