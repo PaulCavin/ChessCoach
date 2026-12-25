@@ -42,16 +42,17 @@ async function main() {
     await page.getByRole("heading", { name: title, level: 1 }).waitFor();
   };
   /** Touche les deux cases ; l'orientation se lit sur l'échiquier affiché. */
-  const tap = async (uci) => {
+  const tap = async (uci, black = null) => {
     const box = await page.locator("svg.board").boundingBox();
     const flipped = await page.evaluate(() => document.querySelector("svg.board text").textContent === "a" &&
       +document.querySelector("svg.board text").getAttribute("x") > 180);
-    for (const sq of [uci.slice(0, 2), uci.slice(2, 4)]) {
+    for (const sq of [uci.slice(0, 2), uci.slice(2, 4)].filter(Boolean)) {
       let f = sq.charCodeAt(0) - 97, r = +sq[1] - 1;
-      if (flipped) [f, r] = [7 - f, 7 - r];
+      if (black ?? flipped) [f, r] = [7 - f, 7 - r];
       await page.touchscreen.tap(box.x + ((f + 0.5) * box.width) / 8, box.y + ((7.5 - r) * box.height) / 8);
     }
-    if (uci[4]) await page.getByRole("button", { name: "Promouvoir en dame" }).tap();
+    const into = { q: "dame", n: "cavalier", r: "tour", b: "fou" }[uci[4]];
+    if (into) await page.getByRole("button", { name: `Promouvoir en ${into}` }).tap();
   };
   const rows = (store) => page.evaluate(async (s) => (await import("./js/db.js")).all(s), store);
 
@@ -140,6 +141,63 @@ async function main() {
   await page.waitForTimeout(500);
   assert.equal((await rows("games")).at(-1).result, "loss");
   step("abandon");
+
+  // --- cours de notation ---
+  const course = await page.evaluate(async () => (await import("./js/app.js")).asset("generated/notation.json"));
+  await go("#/", "Mon parcours");
+  await page.getByText("Lire les coups").waitFor();
+  await shot("22-parcours-notation");
+  await page.getByRole("link", { name: "Tout le cours" }).tap();
+  await page.getByRole("heading", { name: "Lire les coups", level: 1 }).waitFor();
+  await shot("23-notation");
+  const answerItem = async (item, { wrong = false } = {}) => {
+    if (item.kind === "square") {
+      await page.getByText(`Touche la case ${item.square}`).waitFor();
+      assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#bsq > text")).visibility), "hidden");
+      await tap(item.square, item.flip);
+    } else if (item.kind === "read") {
+      for (const s of item.steps) {
+        await page.getByText(`Joue ${s.label}`, { exact: true }).waitFor();
+        await tap(s.move.slice(0, -1));
+        if (s.note) await page.locator("#go").tap();
+      }
+    } else if (item.kind === "play") {
+      await page.locator("#show").waitFor();
+      if (wrong) {
+        await tap(wrong);
+        await page.getByText("ce n'est pas le coup demandé").waitFor();
+      }
+      await tap(item.move);
+    } else {
+      const right = await page.evaluate(async (x) => (await import("./js/notation.js")).toItem(x).steps[0].expected, item);
+      await page.getByRole("button", { name: right, exact: true }).tap();
+    }
+    await page.locator("#next").tap();
+  };
+  for (const id of ["cases", "precision", "promotion", "suite", "sans-bouger", "capablanca-2"]) {
+    const x = course.find((l) => l.id === id);
+    await go(`#/notation/${id}`, x.title);
+    await page.locator("#start").tap();
+    if (id === "precision") await shot("24-precision");
+    for (const [i, item] of x.items.entries()) {
+      if (id === "cases" && i === 0) await shot("25-case");
+      if (id === "precision" && i === 5) await shot("26-nommer");
+      if (id === "capablanca-2" && i === 0) await shot("27-capablanca");
+      await answerItem(item, { wrong: id === "precision" && i === 0 && "e4d6" });
+    }
+    const total = x.items.reduce((n, item) => n + (item.kind === "read" ? item.steps.length : 1), 0);
+    await page.getByText(`${id === "precision" ? total - 1 : total} sur ${total} du premier coup`).waitFor();
+    await page.getByText("Prochaine révision").waitFor();
+  }
+  await go("#/notation/drill/name", "Nommer le coup");
+  await page.locator("#start").tap();
+  for (let i = 0; i < 10; i++) {
+    await page.locator("#show").tap();
+    await page.locator("#next").tap();
+  }
+  await page.getByText("0 sur 10 du premier coup").waitFor();
+  await page.getByText("par réponse").waitFor();
+  step("cours de notation");
 
   // --- adversaire au répertoire inhabituel ---
   const style = content.styles.find((s) => s.id === "orang-outan");

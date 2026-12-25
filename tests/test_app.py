@@ -8,6 +8,7 @@ import pytest
 
 from chesscoach.app import build
 from chesscoach.app.puzzles import QUOTAS, select, theme_of
+from chesscoach.learn import notation
 from chesscoach.learn.openings import ALL, GAMBITS, OPENINGS
 from chesscoach.learn.openings_facts import FACTS, position
 from chesscoach.play.styles import STYLES, book
@@ -113,3 +114,28 @@ def test_styles_cover_800_to_1500_and_start_differently():
     assert elos == sorted(elos) and min(elos) >= 750 and max(elos) <= 1550
     first = {move for s in STYLES for move in book(s).get("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq", [])}
     assert first - {"e2e4", "d2d4", "c2c4", "g1f3"}
+
+
+def test_notation_course_writes_moves_exactly():
+    """« Cbd6 » n'a de sens que si l'autre cavalier peut y aller, « + » que s'il y a échec : le SAN doit être exact."""
+    assert len({x.id for x in notation.LESSONS}) == len(notation.LESSONS)
+    for lesson in notation.LESSONS:
+        for item in lesson.items:
+            if isinstance(item, notation.Square):
+                chess.parse_square(item.square)
+                continue
+            board = notation.position(item.start)
+            assert board.is_valid(), lesson.id
+            line = getattr(item, "line", "") or getattr(item, "san", "")
+            for san in line.split():
+                move = board.parse_san(san)
+                assert board.san(move) == san, f"{lesson.id} : {san}"
+                board.push(move)
+
+
+def test_reading_without_moving_offers_the_right_answer():
+    items = [i for x in build.notation_course() for i in x["items"] if i["kind"] == "quiz"]
+    seen = {i["text"]: i["choices"][i["answer"]] for i in items if i["text"]}
+    assert seen["3. Fb5 a6 4. Fxc6"] == "un fou blanc"
+    assert seen["5. Cxe5 Fxd1 6. Fxf7+ Re7"] == "un fou noir"
+    assert all(len(set(i["choices"])) == 4 for i in items)

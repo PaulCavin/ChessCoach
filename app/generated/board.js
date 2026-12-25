@@ -49,4 +49,4 @@ return {extra,clear(){sel=null}}}
 function lastHl(e,m){if(m)e.hl.unshift([...uciSq(m.slice(0,2)),'#f6f669'],[...uciSq(m.slice(2,4)),'#f6f669']);return e}
 export const setFlip = v => { flip = v; };
 export const getFlip = () => flip;
-export { $, uciSq, parseFen, applyMove, sanOf, renderBoard, boardInput, lastHl, fr, esc };
+export { $, uciSq, parseFen, applyMove, sanOf, renderBoard, boardInput, squareAt, lastHl, fr, esc };

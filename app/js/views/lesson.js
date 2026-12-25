@@ -1,5 +1,5 @@
 // Leçon : l'idée, puis les exercices ou la partie modèle. Même déroulé que chesscoach/report/learn.py (D-018).
-import { applyMove, boardInput, lastHl, renderBoard, sanOf, setFlip } from "../../generated/board.js";
+import { applyMove, boardInput, lastHl, renderBoard, sanOf, setFlip, squareAt, uciSq } from "../../generated/board.js";
 import { content } from "../app.js";
 import * as db from "../db.js";
 import { lessonStates } from "../path.js";
@@ -10,9 +10,9 @@ export const RUNNER = `<div class="muted" id="count"></div><div class="bar"><i i
 <div class="card panel" id="panel" aria-live="polite"></div>`;
 
 /** Enregistre un passage et dit quand il reviendra. */
-export async function record(id, correct, total, mastery) {
+export async function record(id, correct, total, mastery, more = {}) {
   try {
-    await db.put("runs", { lesson: id, correct, total, ts: Date.now() });
+    await db.put("runs", { lesson: id, correct, total, ts: Date.now(), ...more });
     const { card } = lessonStates({ lessons: [{ id }], mastery }, await db.all("runs")).get(id);
     return `Prochaine révision : ${day(card.due)}`;
   } catch (error) {
@@ -50,6 +50,7 @@ ${drills.length ? drillCard : ""}<p class="muted">Pour aller plus loin en vidéo
       const begin = () => {
         $("#intro").hidden = $("#end").hidden = true;
         $("#work").hidden = false;
+        $("#work").innerHTML = RUNNER; // nouvel échiquier : les écouteurs du passage précédent partent avec l'ancien
         runItems({
           items: lesson.items.map((x) => ({ ...x, guess: lesson.game })),
           last: "Terminer la leçon",
@@ -91,10 +92,19 @@ export function runItems({ items, show = false, last = "Terminer", finish: finis
   const item = () => items[k];
   const isGame = () => item().guess;
   const now = () => item().steps[step];
-  const input = boardInput(svg, { legal: () => (phase === "ask" ? now().legal : []), fen: () => now().fen, draw, move: answer });
+  const input = boardInput(svg, { legal: () => (phase === "ask" && now().legal) || [], fen: () => now().fen, draw, move: answer });
+
+  svg.addEventListener("pointerdown", (event) => {
+    const at = phase === "ask" && now().square && squareAt(svg, event);
+    if (at) choose("abcdefgh"[at[0]] + (at[1] + 1), now().square);
+  });
 
   function draw() {
     const extra = input.extra();
+    const { arrow } = phase === "ask" ? now() : {};
+    if (arrow) extra.arrows = [[...uciSq(arrow.slice(0, 2)), ...uciSq(arrow.slice(2, 4)), "#3ca63c", "green"]];
+    if (phase === "done" && item().mark) extra.hl.push([...uciSq(item().mark), "#f6f669"]);
+    svg.classList.toggle("blind", Boolean(item().blind) && phase === "ask");
     const last = variant || item().steps[step - 1]?.move;
     if (last) lastHl(extra, last);
     const fen = variant ? applyMove(now().fen, variant) : step >= item().steps.length ? item().final : now().fen;
@@ -105,6 +115,7 @@ export function runItems({ items, show = false, last = "Terminer", finish: finis
     [k, step, missed, message, variant] = [n, 0, false, "", null];
     input.clear();
     setFlip(item().flip);
+    item().begin?.();
     scrollTo(0, 0);
     advance();
   }
@@ -133,12 +144,24 @@ export function runItems({ items, show = false, last = "Terminer", finish: finis
     paint();
   }
 
+  /** Réponse qui n'est pas un coup joué : une case touchée ou une proposition. */
+  function choose(given, expected) {
+    if (given !== expected) {
+      missed = true;
+      message = `${given} : ce n'est pas ça. Regarde encore.`;
+      return paint();
+    }
+    message = "";
+    step++;
+    finish();
+  }
+
   function answer(code) {
     const s = now();
     input.clear();
     if (code !== s.move && !s.accept.includes(code)) {
       missed = true;
-      message = `${fr(sanOf(s.fen, code))} : ce n'est pas ${isGame() ? "le coup attendu" : "la solution"}. Regarde encore.`;
+      message = `${fr(sanOf(s.fen, code))} : ce n'est pas ${item().asked || (isGame() ? "le coup attendu" : "la solution")}. Regarde encore.`;
       return paint();
     }
     message = "";
@@ -158,6 +181,7 @@ export function runItems({ items, show = false, last = "Terminer", finish: finis
 
   function finish() {
     token++;
+    item().seen?.(!missed);
     if (!isGame()) results.push(!missed);
     phase = "done";
     paint();
@@ -171,8 +195,10 @@ export function runItems({ items, show = false, last = "Terminer", finish: finis
     $("#bar").style.width = `${100 * (isGame() ? step / it.steps.length : (k + (done ? 1 : 0)) / items.length)}%`;
     let html = '<p class="muted">…</p>';
     if (phase === "ask") {
-      html = `<div class="big">${esc(it.prompt)}</div><p class="muted">${now().fen.split(" ")[1] === "w" ? "Aux blancs de jouer." : "Aux noirs de jouer."}</p>
-${message ? `<p class="no">${esc(message)}</p>` : ""}<div class="row"><button class="btn" id="show">Montrer le coup</button></div>`;
+      const { fen, label, choices } = now();
+      const turn = fen.split(" ")[1] === "w" ? "Aux blancs de jouer." : "Aux noirs de jouer.";
+      html = `<div class="big">${esc(label ? `Joue ${label}` : it.prompt)}</div><p class="muted">${esc(it.sub ?? turn)}</p>
+${message ? `<p class="no">${esc(message)}</p>` : ""}${choices ? `<div class="stack${choices.every((c) => c.length < 9) ? " two" : ""}">${choices.map((c, i) => `<button class="btn" data-choice="${i}">${esc(c)}</button>`).join("")}</div>` : ""}<div class="row"><button class="btn" id="show">${now().legal ? "Montrer le coup" : "Montrer la réponse"}</button></div>`;
     } else if (phase === "note") {
       html = `<p>${esc(message)}</p><div class="row"><button class="btn main" id="go">Continuer</button></div>`;
     } else if (done) {
@@ -184,8 +210,13 @@ ${message ? `<p class="no">${esc(message)}</p>` : ""}<div class="row"><button cl
     $("#panel").innerHTML = html;
     on("show", () => {
       missed = true;
-      answer(now().move);
+      const { square, expected, move } = now();
+      if (square || expected) choose(square || expected, square || expected);
+      else answer(move);
     });
+    for (const b of document.querySelectorAll("[data-choice]")) {
+      b.onclick = () => choose(now().choices[+b.dataset.choice], now().expected);
+    }
     on("go", () => {
       message = "";
       advance();

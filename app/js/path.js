@@ -34,6 +34,13 @@ export function openingStates(openings, mastery, runs) {
   return lessonStates({ lessons: parts, mastery }, runs);
 }
 
+export const notationKey = (id) => `no:${id}`;
+
+/** Cours de notation (D-022), avec la même règle que les leçons. */
+export function notationStates(lessons, mastery, runs) {
+  return lessonStates({ lessons: lessons.map((x) => ({ ...x, id: notationKey(x.id), short: x.id })), mastery }, runs);
+}
+
 /** Révision due, puis étape du joueur, puis suite, puis étapes précédentes. */
 export function nextLesson(content, states, elo, now) {
   const all = [...states.values()];

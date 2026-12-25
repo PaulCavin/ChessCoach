@@ -688,3 +688,37 @@ peu leur force : elle est mesurée contre l'adversaire classique de même régla
 | Le Chat noir | 2. Fg5 ; centre laissé à l'adversaire | 1500 | −33 ± 47 | 1500 |
 
 L'Elo affiché n'est corrigé que si l'écart dépasse la marge.
+
+---
+
+## D-022 — Cours de notation et livres libres de droits (2026-12-25, demande de l'utilisateur)
+
+**Demande.** Un cours pour débutant, vers 800-1000, pour apprendre à lire et jouer les coups écrits (Fa7, Cbd6…), et
+s'appuyer sur des livres d'échecs dont les droits sont éteints, par exemple Tartakover.
+
+**Lecture retenue.** « L'apprentissage des coups » est compris comme la notation. Onze leçons, de la case au livre
+(`learn/notation.py`) : cases, pièces, prises, échecs et roque, précision (Cbd6, T1d2), promotion, suivre une ligne, lire
+sans bouger les pièces, vieux livres anglais, puis une partie de Capablanca à rejouer des deux côtés. Trois
+entraînements sans fin : jouer le coup annoncé, nommer le coup montré, trouver la case sans coordonnées, avec le temps
+moyen. Un tirage sur trois environ vise les coups du type Cbd6.
+
+- Rien n'est jugé : la bonne réponse et l'explication découlent des règles. Les tests exigent que chaque coup soit écrit
+  exactement (précision, « + », « # »).
+- Appli autonome seulement, comme D-021. Les passages vont dans `runs`, sous `no:…`, avec les révisions de D-018.
+
+**Droits d'auteur.** Le dépôt est public : un livre n'y entre que s'il est libre **en France** (70 ans après la mort de
+l'auteur, à partir du 1er janvier suivant) **et aux États-Unis**, où il est hébergé (publié avant 1931 au 1er janvier 2026,
+avant 1932 au 1er janvier 2027). Une traduction a ses propres droits. Les coups d'une partie sont des faits : ils ne sont
+pas protégés ; les commentaires le sont.
+
+| Auteur | Mort | France | États-Unis | Usage |
+|---|---|---|---|---|
+| Philidor, *Analyse du jeu des échecs* (en français) | 1795 | libre | libre | possible |
+| Capablanca, *Chess Fundamentals* (1921) | 1942 | libre | libre | **utilisé** : exemple 54 |
+| Tartakover, *Die hypermoderne Schachpartie* (1924) | 4 février 1956 | **libre le 1er janvier 2027** | libre | à partir de 2027, original allemand |
+| Tartakover, *Bréviaire des échecs* (Stock, 1934) | 4 février 1956 | **libre le 1er janvier 2027** | pas avant 2030 (95 ans après parution) | citer ou résumer, ne pas recopier dans le dépôt |
+| Tartakover et du Mont, *500 Master Games of Chess* (1952) | du Mont est coauteur | non vérifié | protégé si le droit y a été maintenu | non |
+
+Ce tableau est une lecture des règles, pas un avis juridique. Les prorogations de guerre françaises ne s'ajoutent en
+principe pas aux 70 ans (Cour de cassation, 27 février 2007), sauf pour les auteurs « morts pour la France ».
+Les commentaires du cours sont écrits pour ChessCoach ; seuls les coups viennent du livre.

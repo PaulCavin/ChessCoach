@@ -46,3 +46,5 @@ td{padding:8px 4px;border-top:1px solid var(--line);text-align:right}
 .points{margin:4px 0 0;padding:0;list-style:none}.points li{padding:4px 0 4px 24px;position:relative}
 .points li::before{position:absolute;left:4px;font-weight:700}.plus li::before{content:"+";color:var(--green)}.minus li::before{content:"−";color:var(--orange)}
 .switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.switch .btn{text-align:center}.switch [aria-current]{background:var(--go);border-color:transparent;color:#fff}
+svg.blind #bsq>text{visibility:hidden}
+.stack.two{grid-template-columns:1fr 1fr}

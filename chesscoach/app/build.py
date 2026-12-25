@@ -20,6 +20,7 @@ from pathlib import Path
 import chess
 
 from chesscoach.engine.analysis import PositionEval, critical_moments, move_losses
+from chesscoach.learn import notation
 from chesscoach.learn.curriculum import LESSONS, SPARRINGS, STAGES
 from chesscoach.learn.model import Exercise
 from chesscoach.learn.openings import ALL, Line, Opening
@@ -30,7 +31,7 @@ from chesscoach.play.bots import BOTS, SOFT_CLAMP, SOFT_DEPTH
 from chesscoach.play.rating import estimate
 from chesscoach.play.styles import SETUP_DEPTH, SETUP_MARGIN, SETUP_MAX_PLY, STYLES, book, position_key
 from chesscoach.report.board import BOARD_JS, legal_moves, piece_symbols
-from chesscoach.report.learn import START_LEVELS, exercise_payload, french, game_payload, line_steps
+from chesscoach.report.learn import START_LEVELS, _code, exercise_payload, french, game_payload, line_steps
 from chesscoach.report.play_board import INPUT_JS
 from chesscoach.report.render import TAG_LABEL
 from chesscoach.taxonomy.classify import MomentContext, classify
@@ -194,6 +195,111 @@ def openings() -> dict:
     return {"level": LEVEL, "openings": [_opening(o, facts[o.id]) for o in ALL]}
 
 
+PIECE_NAMES = {
+    chess.PAWN: "un pion",
+    chess.KNIGHT: "un cavalier",
+    chess.BISHOP: "un fou",
+    chess.ROOK: "une tour",
+    chess.QUEEN: "une dame",
+    chess.KING: "un roi",
+}
+
+
+def _contents(board: chess.Board, square: str) -> str:
+    """« un pion noir », « une tour blanche » ou « rien »."""
+    piece = board.piece_at(chess.parse_square(square))
+    if piece is None:
+        return "rien"
+    feminine = piece.piece_type in (chess.ROOK, chess.QUEEN)
+    color = ("blanche" if feminine else "blanc") if piece.color else ("noire" if feminine else "noir")
+    return f"{PIECE_NAMES[piece.piece_type]} {color}"
+
+
+def _choices(answer: str, others: list[str]) -> dict:
+    """La bonne réponse n'est pas toujours à la même place, mais le fichier généré ne change pas d'une fois à l'autre."""
+    choices = sorted([answer, *others], key=lambda text: hashlib.sha256(f"{answer}/{text}".encode()).digest())
+    return {"choices": choices, "answer": choices.index(answer)}
+
+
+def _see(item: notation.See) -> dict:
+    """Ce qui se trouve sur la case à la fin ; les mauvaises réponses sont d'abord ce qui y est passé avant."""
+    start = notation.position(item.start)
+    board, passed = start.copy(), [_contents(start, item.square)]
+    for san in item.line.split():
+        board.push_san(san)
+        passed.append(_contents(board, item.square))
+    answer = passed[-1]
+    likely = [*reversed(passed), "rien", "un cavalier blanc", "un fou noir", "un pion noir", "un pion blanc"]
+    others = [text for text in dict.fromkeys(likely) if text != answer][:3]
+    line = french(start.variation_san(board.move_stack[start.ply() :]))
+    return {
+        "kind": "quiz",
+        "fen": start.fen(),
+        "prompt": f"Après cette suite, qu'y a-t-il en {item.square} ?",
+        "text": line,
+        **_choices(answer, others),
+        "explain": f"En {item.square} : {answer}. Voici la position à la fin de la suite.",
+        "final": board.fen(),
+        "flip": start.turn == chess.BLACK,
+    }
+
+
+def _notation_item(item: notation.Item) -> dict:
+    if isinstance(item, notation.Square):
+        return {"kind": "square", "fen": chess.STARTING_FEN, "square": item.square, "flip": item.black}
+    if isinstance(item, notation.See):
+        return _see(item)
+    start = notation.position(item.start)
+    if isinstance(item, notation.Quiz):
+        fen = start.fen()
+        texts = {"prompt": item.prompt, "explain": item.explain, "text": ""}
+        return {
+            "kind": "quiz",
+            "fen": fen,
+            "final": fen,
+            "flip": False,
+            **texts,
+            **_choices(item.answer, [*item.others]),
+        }
+    if isinstance(item, notation.Read):
+        moves, notes = item.line.split(), dict(item.notes)
+        steps, board = [], start.copy()
+        for i, san in enumerate(moves, start=1):
+            move = board.parse_san(san)
+            number = f"{board.fullmove_number}{'.' if board.turn else '...'}"
+            step = {"fen": board.fen(), "move": _code(board, move), "san": board.san(move), "user": True}
+            step |= {"legal": legal_moves(board), "accept": [], "label": f"{number} {french(board.san(move))}"}
+            steps.append(step | ({"note": notes[i]} if i in notes else {}))
+            board.push(move)
+        text = french(start.variation_san(board.move_stack[start.ply() :]))
+        return {
+            "kind": "read",
+            "title": item.title,
+            "text": text,
+            "steps": steps,
+            "explain": item.end,
+            "final": board.fen(),
+        }
+    move = start.parse_san(item.san)
+    out = {"kind": "play" if isinstance(item, notation.Play) else "name", "fen": start.fen(), "move": move.uci()}
+    if isinstance(item, notation.Play) and item.written:
+        out |= {"written": item.written, "note": item.note}
+    return out
+
+
+def notation_course() -> list[dict]:
+    return [
+        {
+            "id": x.id,
+            "title": x.title,
+            "idea": list(x.idea),
+            "source": x.source,
+            "items": [_notation_item(item) for item in x.items],
+        }
+        for x in notation.LESSONS
+    ]
+
+
 def board_module() -> str:
     """L'échiquier de la version Termux, tel quel, en module JavaScript."""
     input_js = "\n".join(line for line in INPUT_JS.splitlines() if not line.startswith("const post="))
@@ -202,7 +308,7 @@ def board_module() -> str:
         f"export const PIECES = {json.dumps(piece_symbols())};\n"
         f"{BOARD_JS.strip()}\n{input_js.strip()}\n"
         "export const setFlip = v => { flip = v; };\nexport const getFlip = () => flip;\n"
-        "export { $, uciSq, parseFen, applyMove, sanOf, renderBoard, boardInput, lastHl, fr, esc };\n"
+        "export { $, uciSq, parseFen, applyMove, sanOf, renderBoard, boardInput, squareAt, lastHl, fr, esc };\n"
     )
 
 
@@ -329,6 +435,7 @@ def outputs() -> dict[Path, str]:
     return {
         ROOT / "app" / "generated" / "content.json": dump(content()),
         ROOT / "app" / "generated" / "openings.json": dump(openings()),
+        ROOT / "app" / "generated" / "notation.json": dump(notation_course()),
         ROOT / "app" / "generated" / "board.js": board_module(),
         ROOT / "tests" / "app" / "vectors.json": dump(vectors()),
     }

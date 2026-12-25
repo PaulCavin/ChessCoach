@@ -9,6 +9,7 @@ import { fromApi, fromPgn, parsePgn, recentGames, splitPgn } from "../../app/js/
 import { classify } from "../../app/js/classify.js";
 import { parseInfo } from "../../app/js/engine.js";
 import { review } from "../../app/js/fsrs.js";
+import { drill, explainMove, nameChoices, toItem } from "../../app/js/notation.js";
 import { lessonForTag, lessonStates, nextLesson, openingStates } from "../../app/js/path.js";
 import { estimate } from "../../app/js/rating.js";
 import { analyse, boardOf, legalCodes, newGame, opponentName, push, reply } from "../../app/js/session.js";
@@ -19,6 +20,7 @@ const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
 const vectors = json("vectors.json");
 const content = json("../../app/generated/content.json");
 const { openings } = json("../../app/generated/openings.json");
+const notation = json("../../app/generated/notation.json");
 const DAY = 86400000;
 
 test("Elo : mêmes estimations que rating.py", () => {
@@ -267,4 +269,54 @@ test("ouvertures : révisions suivies par ligne, sans toucher aux leçons", () =
   const o = openings.find((x) => x.gambit);
   const states = openingStates([o], content.mastery, [{ lesson: `op:${o.id}/1`, correct: 5, total: 5, ts: 0 }]);
   assert.deepEqual([...states.values()].map((s) => s.mastered), [false, true, ...o.lines.slice(2).map(() => false), false]);
+});
+
+test("notation : chaque question a une seule bonne réponse, atteignable", () => {
+  const kinds = new Set();
+  for (const lesson of notation) {
+    for (const raw of lesson.items) {
+      kinds.add(raw.kind);
+      const item = toItem(raw);
+      for (const s of item.steps) {
+        if (s.choices) assert.equal(s.choices.filter((c) => c === s.expected).length, 1);
+        if (s.choices) assert.equal(new Set(s.choices).size, s.choices.length);
+        if (s.legal) assert.deepEqual([...s.legal].sort(), legalCodes(new Chess(s.fen)).sort());
+        if (s.legal) assert.ok(s.legal.includes(s.move));
+      }
+      assert.ok(item.explain && item.final, lesson.id);
+    }
+  }
+  assert.deepEqual([...kinds].sort(), ["name", "play", "quiz", "read", "square"]);
+});
+
+test("notation : l'explication suit le coup signe par signe", () => {
+  const after = (moves) => {
+    const board = new Chess();
+    moves.split(" ").forEach((m) => board.move(m));
+    return board.fen();
+  };
+  const two = after("e4 e6 d4 d5 Nc3 dxe4 Nxe4 c5 Nf3 cxd4 Nxd4 Nc6 Nb5 Qb6");
+  assert.equal(
+    explainMove(two, "b5d6"),
+    "C : le cavalier. b : celui de la colonne b. L'autre, en e4, pouvait aussi y aller. d6 : la case d'arrivée. « + » : échec.",
+  );
+  assert.equal(explainMove(after("e4 d5"), "e4d5"), "Pas de lettre de pièce : c'est le pion de la colonne e. x : prend en d5.");
+  assert.match(explainMove(after("e4 e6 e5 d5"), "e5d6"), /en passant\.$/);
+  assert.match(explainMove("6k1/5ppp/8/8/3R4/8/5PPP/3R2K1 w - - 0 1", "d1d2"), /^T : la tour\. 1 : celle de la rangée 1\./);
+  assert.match(explainMove("3r2k1/4P1pp/8/8/8/8/6PP/6K1 w - - 0 1", "e7d8q"), /=D : le pion devient une dame\. « \+ » : échec\.$/);
+  assert.match(explainMove(after("e4 e5 Nf3 Nc6 Bc4 Bc5"), "e1g1"), /^O-O : petit roque/);
+  assert.ok(nameChoices(two, "b5d6").includes("Ced6+"), "le coup jumeau doit être proposé");
+});
+
+test("notation : tirages variés et toujours jouables", () => {
+  const positions = json("../../app/data/puzzles.json").map((p) => p.fen);
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const items = drill("play", positions, 200, random);
+  assert.ok(items.every((x) => x.steps[0].legal.includes(x.steps[0].move)));
+  const precise = items.filter((x) => /Joue [CTDF]([a-h]|\d)x?[a-h]\d/.test(x.prompt)).length;
+  assert.ok(precise > 40 && precise < 160, String(precise));
+  for (const x of drill("name", positions, 100, random)) assert.ok(x.steps[0].choices.length >= 3 && x.steps[0].choices.includes(x.steps[0].expected));
+  const squares = drill("square", positions, 20, random);
+  assert.ok(squares.some((x) => x.flip) && squares.some((x) => !x.flip));
 });
