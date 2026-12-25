@@ -1,14 +1,14 @@
 // Accueil : Elo estimé, quoi faire aujourd'hui, les cinq étapes.
-import { chesscomElo, content, currentEstimate, states } from "../app.js";
+import { chesscomElo, content, currentEstimate, openingsData, states } from "../app.js";
 import * as db from "../db.js";
-import { nextLesson, stageFor } from "../path.js";
+import { nextLesson, openingStates, stageFor } from "../path.js";
 import { estimateText } from "../rating.js";
 import { dueTags, tagStates } from "../training.js";
 import { esc, refresh, top } from "../ui.js";
 
 export async function hub() {
   if ((await db.setting("startElo")) === null) return onboarding();
-  const [data, est, progress, chesscom, games, mistakes, reviews] = await Promise.all([
+  const [data, est, progress, chesscom, games, mistakes, reviews, runs, book] = await Promise.all([
     content(),
     currentEstimate(),
     states(),
@@ -16,6 +16,8 @@ export async function hub() {
     db.all("games"),
     db.all("mistakes"),
     db.all("reviews"),
+    db.all("runs"),
+    openingsData(),
   ]);
   const now = Date.now();
   const here = stageFor(data, est.elo);
@@ -28,6 +30,10 @@ export async function hub() {
   const review = due.length
     ? `<div class="row"><a class="btn" href="#/train/mistakes">Rejouer mes erreurs</a><span class="muted">${esc(data.tagLabels[due[0].tag].toLowerCase())}</span></div>`
     : "";
+  const stale = [...openingStates(book.openings, data.mastery, runs).values()].find((s) => s.card && s.card.due <= now);
+  const opening = stale
+    ? `<div class="row"><a class="btn" href="#/openings/${stale.lesson.opening.id}">${esc(stale.lesson.opening.name)}</a><span class="muted">ouverture à revoir</span></div>`
+    : "";
   const play = open
     ? `<a class="btn" href="#/play/${open.id}">Reprendre la partie en cours</a>`
     : `<a class="btn" href="#/play">Jouer une partie qui compte pour l'Elo</a>`;
@@ -35,7 +41,7 @@ export async function hub() {
     html: `<div class="top"><h1>Mon parcours</h1><a href="#/settings">Réglages</a></div>
 <div class="card"><div class="muted">Elo estimé par le jeu</div><div class="elo">${est.elo}</div>
 <p class="muted">${estimateText(est)}${chesscom ? ` Dernière cote Chess.com importée : ${chesscom}.` : ""} <a href="#/about">Comment c'est calculé</a></p></div>
-<div class="card"><b>Aujourd'hui</b>${lesson}${review}<div class="row">${play}</div></div>
+<div class="card"><b>Aujourd'hui</b>${lesson}${opening}${review}<div class="row">${play}</div></div>
 ${data.stages.map((s) => stageCard(data, progress, s, s === here)).join("")}`,
   };
 }

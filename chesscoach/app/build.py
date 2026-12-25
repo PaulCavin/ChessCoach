@@ -21,12 +21,16 @@ import chess
 
 from chesscoach.engine.analysis import PositionEval, critical_moments, move_losses
 from chesscoach.learn.curriculum import LESSONS, SPARRINGS, STAGES
+from chesscoach.learn.model import Exercise
+from chesscoach.learn.openings import ALL, Line, Opening
+from chesscoach.learn.openings_facts import FACTS, LEVEL, position
 from chesscoach.learn.path import MASTERY
 from chesscoach.memory.fsrs import Card, review
 from chesscoach.play.bots import BOTS, SOFT_CLAMP, SOFT_DEPTH
 from chesscoach.play.rating import estimate
-from chesscoach.report.board import BOARD_JS, piece_symbols
-from chesscoach.report.learn import START_LEVELS, exercise_payload, game_payload
+from chesscoach.play.styles import SETUP_DEPTH, SETUP_MARGIN, SETUP_MAX_PLY, STYLES, book, position_key
+from chesscoach.report.board import BOARD_JS, legal_moves, piece_symbols
+from chesscoach.report.learn import START_LEVELS, exercise_payload, french, game_payload, line_steps
 from chesscoach.report.play_board import INPUT_JS
 from chesscoach.report.render import TAG_LABEL
 from chesscoach.taxonomy.classify import MomentContext, classify
@@ -43,6 +47,19 @@ def content() -> dict:
         "tagLabels": TAG_LABEL,
         "soft": {"depth": SOFT_DEPTH, "clamp": SOFT_CLAMP},
         "bots": [{"elo": b.elo, "name": b.name, "temperature": b.temperature} for b in BOTS],
+        "setup": {"depth": SETUP_DEPTH, "margin": SETUP_MARGIN, "maxPly": SETUP_MAX_PLY},
+        "styles": [
+            {
+                "id": s.id,
+                "name": s.name,
+                "elo": s.elo,
+                "brief": s.brief,
+                "engine": {"elo": s.engine.elo, "temperature": s.engine.temperature},
+                "book": book(s),
+                "setup": {color: list(moves) for color, moves in s.setup.items()},
+            }
+            for s in STYLES
+        ],
         "stages": [{"number": s.number, "title": s.title, "low": s.low, "goal": s.goal} for s in STAGES],
         "sparrings": {
             s.id: {"id": s.id, "title": s.title, "fen": s.fen, "goal": s.goal, "brief": s.brief, "hold": s.hold}
@@ -64,6 +81,117 @@ def content() -> dict:
             for x in LESSONS
         ],
     }
+
+
+THEME_HINTS = {
+    "free": "Une pièce est mal défendue.",
+    "fork": "Un coup attaque deux cibles à la fois.",
+    "defend": "Ton adversaire menace quelque chose. Trouve la parade.",
+    "quiet": "Pas d'échec ni de prise : cherche un coup calme et fort.",
+    "forcing": "Regarde les échecs et les prises.",
+    "endgame": "Peu de pièces : sois précis.",
+}
+
+
+def compare(board: chess.Board, us: chess.Color) -> list[list]:
+    """Ce qui se compte dans une position : [critère, élève, adversaire]. Aucun jugement, que des calculs."""
+
+    def developed(c: chess.Color) -> int:
+        home = chess.BB_RANK_1 if c else chess.BB_RANK_8
+        minor = board.pieces_mask(chess.KNIGHT, c) | board.pieces_mask(chess.BISHOP, c)
+        return chess.popcount(minor & ~home)
+
+    def center(c: chess.Color) -> int:
+        return chess.popcount(board.pieces_mask(chess.PAWN, c) & chess.BB_CENTER)
+
+    def space(c: chess.Color) -> int:
+        half = range(32, 64) if c else range(0, 32)
+        return sum(board.is_attacked_by(c, sq) for sq in half)
+
+    def files(c: chess.Color) -> int:
+        pawns = board.pieces_mask(chess.PAWN, c)
+        return sum(not pawns & f for f in chess.BB_FILES)
+
+    def castled(c: chess.Color) -> str:
+        king = board.king(c)
+        assert king is not None
+        away = chess.square_file(king) in (1, 2, 6) and chess.square_rank(king) == (0 if c else 7)
+        return "oui" if away else "pas encore"
+
+    rows = (
+        ("Pions", lambda c: len(board.pieces(chess.PAWN, c))),
+        ("Cavaliers et fous sortis", developed),
+        ("Roi roqué", castled),
+        ("Pions au centre (d4, e4, d5, e5)", center),
+        ("Cases contrôlées chez l'autre", space),
+        ("Colonnes sans pion à soi, pour les tours", files),
+    )
+    return [[label, count(us), count(not us)] for label, count in rows]
+
+
+def _line(line: Line, side: str) -> dict:
+    side = line.side or side
+    steps, final = line_steps(line.moves, side == "white", line.notes)
+    return {
+        "title": line.title,
+        "guess": True,
+        "prompt": "Quel est le coup de la ligne ?",
+        "explain": line.end,
+        "line": "",
+        "steps": steps,
+        "final": final,
+        "flip": side == "black",
+    }
+
+
+def _plan(start: chess.Board, title: str, text: str, moves: str) -> dict:
+    board, codes = start.copy(), []
+    for san in moves.split():
+        move = board.parse_san(san)
+        codes.append(next(c for c in legal_moves(board) if c[:-1] == move.uci()))
+        board.push(move)
+    line = french(start.variation_san(board.move_stack[start.ply() :]))
+    return {"title": title, "text": text, "moves": codes, "line": line}
+
+
+def _opening(o: Opening, facts: dict) -> dict:
+    start = position(o.main.moves)
+    items = [
+        exercise_payload(
+            Exercise(
+                x["fen"],
+                THEME_HINTS.get(x["theme"], "Un mat est possible."),
+                x["san"],
+                f"La solution : {french(x['san'])}. Une occasion typique de cette ouverture.",
+            )
+        )
+        | {"line": x["line"]}
+        for x in facts["exercises"]
+    ]
+    return {
+        "id": o.id,
+        "name": o.name,
+        "side": o.side,
+        "gambit": o.gambit,
+        "summary": o.summary,
+        "idea": list(o.idea),
+        "suits": o.suits,
+        "pros": list(o.pros),
+        "cons": list(o.cons),
+        "fen": start.fen(),
+        "eval": facts["eval"],
+        "compare": compare(start, o.side == "white"),
+        "simulated": {k: facts[k] for k in ("games", "wins", "draws")},
+        "lines": [_line(o.main, o.side), *(_line(x, o.side) for x in o.extra)],
+        "ends": [facts["eval"], *facts["ends"]],
+        "plans": [_plan(start, p.title, p.text, p.moves) for p in o.plans],
+        "exercises": items,
+    }
+
+
+def openings() -> dict:
+    facts = json.loads(FACTS.read_text(encoding="utf-8"))
+    return {"level": LEVEL, "openings": [_opening(o, facts[o.id]) for o in ALL]}
 
 
 def board_module() -> str:
@@ -169,15 +297,38 @@ def _game_cases(rng: random.Random) -> list[dict]:
     return out
 
 
+def _style_cases(rng: random.Random) -> list[dict]:
+    """Débuts de partie contre chaque adversaire original : la position, et les coups que son répertoire autorise."""
+    cases = []
+    for style in STYLES:
+        known = book(style)
+        for lines in (style.white, style.black):
+            for line in lines:
+                board = position(line)
+                if rng.random() < 0.5:  # une position hors répertoire de temps en temps
+                    board.push(rng.choice(sorted(board.legal_moves, key=str)))
+                history, board = board.move_stack, chess.Board()
+                for move in history:
+                    cases.append({"style": style.id, "fen": board.fen(), "moves": known.get(position_key(board), [])})
+                    board.push(move)
+    return cases
+
+
 def vectors() -> dict:
     rng = random.Random(SEED)
-    return {"rating": _rating_cases(rng), "fsrs": _fsrs_cases(rng), "games": _game_cases(rng)}
+    return {
+        "rating": _rating_cases(rng),
+        "fsrs": _fsrs_cases(rng),
+        "games": _game_cases(rng),
+        "styles": _style_cases(rng),
+    }
 
 
 def outputs() -> dict[Path, str]:
     dump = lambda data: json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n"  # noqa: E731
     return {
         ROOT / "app" / "generated" / "content.json": dump(content()),
+        ROOT / "app" / "generated" / "openings.json": dump(openings()),
         ROOT / "app" / "generated" / "board.js": board_module(),
         ROOT / "tests" / "app" / "vectors.json": dump(vectors()),
     }

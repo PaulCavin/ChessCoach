@@ -6,7 +6,7 @@ Même moteur et même façon de se tromper que les adversaires classiques (``bot
 2. ``setup`` : mise en place favorite. Le premier coup de la liste qui ne perd pas plus de ``SETUP_MARGIN`` est joué ;
 3. ensuite, l'adversaire joue comme un adversaire classique de sa force.
 
-``elo`` est mesuré par ``python -m chesscoach.play.styles`` : l'ouverture change un peu la force.
+``elo`` est mesuré par ``python -m chesscoach.play.styles`` : l'ouverture change un peu la force (tableau de D-021).
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ STYLES: tuple[Style, ...] = (
     Style(
         "hippopotame",
         "L'Hippopotame",
-        800,
+        840,
         Bot(800, "", 215.0),
         "Ne dépasse pas la troisième rangée, puis frappe au centre quand tu t'avances trop.",
         ("g3",),
@@ -128,7 +128,7 @@ STYLES: tuple[Style, ...] = (
     Style(
         "faucon",
         "Le Faucon",
-        1100,
+        1150,
         Bot(1100, "", 82.0),
         "Sort ses cavaliers et son fou très vite pour viser c7, et ouvre le centre dès le premier coup avec les noirs.",
         (

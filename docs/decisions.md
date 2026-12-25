@@ -645,3 +645,46 @@ version Termux surestime son adversaire à 1700. Les niveaux 2200 et 2400 n'ont 
 (`access-control-allow-origin: *`, contrôlé par la CI), mais elle refuse un navigateur automatisé lancé depuis un
 serveur : l'essai complet n'a donc pas pu être fait. Des développeurs signalent aussi des refus intermittents. D'où les
 nouveaux essais automatiques et, en secours, l'import d'un PGN.
+
+---
+
+## D-021 — Ouvertures, gambits et adversaires au répertoire inhabituel (2026-12-25, demande de l'utilisateur)
+
+**Demande.** Des adversaires entre 800 et 1500 qui sortent des ouvertures classiques, une partie « ouvertures » qui fait
+comprendre ce que chacune apporte une fois en milieu de partie, et une partie « gambits ».
+
+**Choix.**
+- **Peu de lignes, beaucoup de milieu de partie.** 12 ouvertures et 11 gambits (`learn/openings.py`), une seule ligne
+  principale chacun. Elle s'arrête quand c'est à l'élève de jouer : c'est de là que partent les plans, montrés sur
+  l'échiquier, et la partie « Jouer la suite contre le coach », qui ne compte pas pour l'Elo.
+- **Un gambit a trois lignes** : le gambit lui-même, un piège ou une erreur typique de l'adversaire, et la bonne défense
+  à jouer quand on le subit. Le mot « piège » est réservé aux lignes où Stockfish voit un vrai gain.
+- **Les textes sont écrits à la main, les coups sont contrôlés par Stockfish** :
+  `python -m chesscoach.learn.openings_facts --check` refuse un coup conseillé qui perd plus de 60 centipions
+  (140 dans un gambit) et un « piège » où l'adversaire n'a rien raté.
+- **Des chiffres calculés, pas recopiés** (`openings_facts.json`) : éval en sortie d'ouverture (profondeur 20), et 100
+  parties simulées entre deux adversaires du coach à 1000. Ce ne sont **pas** des statistiques de joueurs humains : la
+  base de Lichess n'est pas accessible depuis l'environnement de développement. La marge est d'environ ±10 points de
+  pourcentage : les petits écarts entre ouvertures ne veulent rien dire. Une partie arrêtée au 120e coup compte nulle.
+- **Exercices** tirés de ces mêmes parties, dans les 12 coups qui suivent l'ouverture, avec une seule bonne réponse.
+- **Révisions** : chaque ligne et chaque série d'exercices a sa carte FSRS, avec la règle des leçons (D-018). Elles sont
+  gardées dans le même magasin `runs` de l'appli, sous des identifiants `op:…`. Aucun format existant ne change.
+- **Appli autonome seulement.** La version Termux garde ses adversaires classiques ; le contenu et les calculs, eux,
+  sont en Python et servent aux deux.
+
+**Adversaires originaux** (`play/styles.py`). Un répertoire inhabituel, puis une mise en place favorite tant qu'elle ne
+coûte pas plus de 40 centipions, puis exactement le jeu d'un adversaire classique (D-019). Leur ouverture change donc un
+peu leur force : elle est mesurée contre l'adversaire classique de même réglage, 200 parties chacun.
+
+| Adversaire | Répertoire | Réglage | Écart mesuré (95 %) | Elo affiché |
+|---|---|---|---|---|
+| L'Hippopotame | fianchettos, rien au-delà de la 3e rangée | 800 | +37 ± 31 | 840 |
+| L'Orang-outan | 1. b4 ; 1... b6 | 900 | −16 ± 31 | 900 |
+| Le Renard | 1. b3 ; 1... Cc6 | 1000 | +17 ± 37 | 1000 |
+| Le Faucon | cavaliers rapides vers c7 ; centre ouvert avec les noirs | 1100 | +54 ± 38 | 1150 |
+| Le Flibustier | danois, viennois ; Budapest, Stafford | 1150 | +14 ± 36 | 1150 |
+| L'Albatros | 1. f4 ; Alekhine | 1250 | −9 ± 40 | 1250 |
+| Le Mousquetaire | gambit du roi, Evans ; Benko, Albin | 1400 | +9 ± 47 | 1400 |
+| Le Chat noir | 2. Fg5 ; centre laissé à l'adversaire | 1500 | −33 ± 47 | 1500 |
+
+L'Elo affiché n'est corrigé que si l'écart dépasse la marge.

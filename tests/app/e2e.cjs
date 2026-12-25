@@ -141,6 +141,103 @@ async function main() {
   assert.equal((await rows("games")).at(-1).result, "loss");
   step("abandon");
 
+  // --- adversaire au répertoire inhabituel ---
+  const style = content.styles.find((s) => s.id === "orang-outan");
+  await go("#/play", "Jouer pour l'Elo");
+  await page.locator("#opp").selectOption(style.id);
+  await page.getByText(style.brief).waitFor();
+  await page.locator("#color").selectOption("black");
+  await shot("13-adversaires");
+  await page.locator("#go").tap();
+  await page.getByRole("heading", { name: `Contre ${style.name} (${style.elo})`, level: 1 }).waitFor();
+  await page.getByText("À toi de jouer").waitFor();
+  await tap("e7e5");
+  await page.waitForFunction(() => document.querySelector("#moves").textContent.includes("2. Fb2"));
+  assert.deepEqual((await rows("games")).at(-1).moves, ["b2b4", "e7e5", "c1b2"]);
+  await page.locator("#resign").tap();
+  await page.locator("#yes").tap();
+  await page.locator("#elo").getByText("Elo estimé").waitFor();
+  step("adversaire original");
+
+  // --- ouvertures et gambits ---
+  const { openings } = await page.evaluate(async () => (await import("./js/app.js")).openingsData());
+  const watch = async () => {
+    while (!(await page.locator("#next").count())) {
+      const button = page.locator("#go");
+      if (await button.count()) await button.tap().catch(() => {});
+      else await page.waitForTimeout(60);
+    }
+    await page.locator("#next").tap();
+  };
+  const playItems = async (items) => {
+    for (const item of items) {
+      for (const s of item.steps.filter((x) => x.user)) {
+        while (!(await page.locator("#show").count())) {
+          const button = page.locator("#go");
+          if (await button.count()) await button.tap().catch(() => {});
+          else await page.waitForTimeout(40);
+        }
+        const uci = s.move.slice(0, -1);
+        await tap(uci);
+      }
+      await watch();
+    }
+  };
+  await go("#/openings", "Ouvertures");
+  await shot("14-ouvertures");
+  await page.getByText("Comparer").tap();
+  await shot("15-comparer");
+  const [quiet, gambit] = [openings.find((o) => !o.gambit), openings.find((o) => o.gambit && o.side === "white")];
+  await page.locator(`a[href="#/openings/${quiet.id}"]`).first().tap();
+  await page.getByRole("heading", { name: quiet.name, level: 1 }).waitFor();
+  await page.getByText("En chiffres").tap();
+  await shot("16-ouverture");
+  await page.locator('[data-plan="0"]').tap();
+  await page.getByText(quiet.plans[0].line).waitFor();
+  await page.waitForTimeout(900 * quiet.plans[0].moves.length + 300);
+  await shot("17-plan");
+  await page.locator('[data-show="0"]').tap();
+  await page.locator("#go").waitFor();
+  await shot("18-ligne");
+  await watch();
+  await page.getByRole("button", { name: "La jouer" }).tap();
+  await playItems([quiet.lines[0]]);
+  const own = quiet.lines[0].steps.filter((s) => s.user).length;
+  await page.getByText(`${own} sur ${own} du premier coup`).waitFor();
+  await page.getByText("Prochaine révision").waitFor();
+  await page.getByRole("button", { name: "Retour à l'ouverture" }).tap();
+  if (quiet.exercises.length) {
+    await page.locator("#drill").tap();
+    await playItems(quiet.exercises);
+    await page.getByText(`${quiet.exercises.length} sur ${quiet.exercises.length} du premier coup`).waitFor();
+    await page.getByRole("button", { name: "Retour à l'ouverture" }).tap();
+  }
+  await page.locator("#play").tap();
+  await page.getByText("À toi d'appliquer un plan.").waitFor();
+  await page.getByText("À toi de jouer").waitFor();
+  await tap(quiet.plans[0].moves[0].slice(0, 4));
+  await page.waitForFunction(async () => (await (await import("./js/db.js")).all("games")).at(-1).moves.length === 2);
+  await shot("19-suite");
+  assert.equal((await rows("games")).at(-1).kind, "opening");
+  step("ouverture apprise, exercices et suite jouée");
+  await go("#/openings", "Ouvertures");
+  await page.locator(".switch").getByRole("link", { name: "Gambits" }).tap();
+  await page.getByRole("heading", { name: "Gambits", level: 1 }).waitFor();
+  await shot("21-gambits");
+  await page.locator(`a[href="#/openings/${gambit.id}"]`).first().tap();
+  await page.getByRole("heading", { name: gambit.name, level: 1 }).waitFor();
+  await shot("20-gambit");
+  for (const i of gambit.lines.keys()) {
+    await page.locator(`[data-ask="${i}"]`).tap();
+    await playItems([gambit.lines[i]]);
+    await page.getByText("Prochaine révision").waitFor();
+    await page.locator("#back").tap();
+    await page.locator("#play").waitFor();
+  }
+  const promotion = openings.find((o) => o.id === "gambit-albin");
+  assert.ok(promotion.lines.some((l) => l.steps.some((s) => /p$/.test(s.move))));
+  step("gambit, piège et défense joués");
+
   const drill = Object.values(content.sparrings)[0];
   const owner = content.lessons.find((x) => x.sparrings.includes(drill.id));
   await go(`#/lesson/${owner.id}`, owner.title);

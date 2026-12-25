@@ -5,6 +5,7 @@ import { about, settings } from "./views/settings.js";
 import { games, gameReport } from "./views/games.js";
 import { hub } from "./views/hub.js";
 import { lesson } from "./views/lesson.js";
+import { gambits, opening, openings } from "./views/openings.js";
 import { board, setup } from "./views/play.js";
 import { mistakes, tactics, train } from "./views/train.js";
 
@@ -13,6 +14,9 @@ const ROUTES = [
   [/^\/lesson\/([\w-]+)$/, "", lesson],
   [/^\/settings$/, "", settings],
   [/^\/about$/, "", about],
+  [/^\/openings$/, "openings", openings],
+  [/^\/gambits$/, "openings", gambits],
+  [/^\/openings\/([\w-]+)$/, "openings", opening],
   [/^\/play$/, "play", setup],
   [/^\/play\/(\d+)$/, "play", board],
   [/^\/train$/, "train", train],

@@ -40,3 +40,9 @@ nav a{flex:1;max-width:140px;min-height:60px;display:flex;flex-direction:column;
 nav a[aria-current]{color:var(--text);font-weight:650}
 nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:340px){main{padding-left:10px;padding-right:10px}}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums}
+th{text-align:right;color:var(--muted);font-weight:600;font-size:.85rem;padding:6px 4px}th:first-child,td:first-child{text-align:left}
+td{padding:8px 4px;border-top:1px solid var(--line);text-align:right}
+.points{margin:4px 0 0;padding:0;list-style:none}.points li{padding:4px 0 4px 24px;position:relative}
+.points li::before{position:absolute;left:4px;font-weight:700}.plus li::before{content:"+";color:var(--green)}.minus li::before{content:"−";color:var(--orange)}
+.switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.switch .btn{text-align:center}.switch [aria-current]{background:var(--go);border-color:transparent;color:#fff}

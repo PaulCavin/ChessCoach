@@ -1,7 +1,7 @@
 // Parties contre le coach et bilans : portage de chesscoach/play/session.py (D-019).
 import { Chess } from "../vendor/chess.js";
 import { criticalMoments, moveLosses, severity } from "./analysis.js";
-import { choose } from "./bots.js";
+import { choose, chooseStyle } from "./bots.js";
 import { classify, uciOf } from "./classify.js";
 
 export const REPORT_DEPTH = 12;
@@ -20,21 +20,30 @@ export function legalCodes(board) {
   return board.moves({ verbose: true }).map((m) => uciOf(m) + kind(m));
 }
 
-export function newGame({ bot, sparring, color }) {
-  const startFen = sparring ? sparring.fen : START;
+/** Partie pour l'Elo (`bot`), position d'entraînement (`sparring`) ou suite d'une ouverture (`opening` et `bot`). */
+export function newGame({ bot, sparring, opening, color }) {
+  const startFen = (sparring || opening)?.fen ?? START;
   return {
     created: Date.now(),
     finished: null,
-    kind: sparring ? "sparring" : "assess",
+    kind: sparring ? "sparring" : opening ? "opening" : "assess",
     opponent: bot ? bot.elo : null,
+    style: bot?.book ? bot.id : null, // adversaire au répertoire inhabituel
+    opening: opening ? opening.id : null,
     sparring: sparring ? sparring.id : null,
-    color: sparring ? (startFen.split(" ")[1] === "w" ? "white" : "black") : color,
+    color: sparring || opening ? (startFen.split(" ")[1] === "w" ? "white" : "black") : color,
     startFen,
     moves: [],
     result: null,
     reason: null,
     report: null,
   };
+}
+
+/** « 1000 » ou « L'Albatros (1250) ». */
+export function opponentName(game, content) {
+  const style = game.style && content.styles.find((s) => s.id === game.style);
+  return style ? `${style.name} (${game.opponent})` : String(game.opponent);
 }
 
 export const myTurn = (game, board) => (board.turn() === "w") === (game.color === "white");
@@ -71,6 +80,8 @@ export const resign = (game) => ({ ...game, result: "loss", reason: "abandon", f
 export function reply(engine, game, content) {
   const fen = boardOf(game).fen();
   if (game.kind === "sparring") return engine.play(fen, SPARRING_LIMIT);
+  const style = game.style && content.styles.find((s) => s.id === game.style);
+  if (style) return chooseStyle(engine, fen, style, content.setup, content.soft);
   return choose(engine, fen, content.bots.find((b) => b.elo === game.opponent), content.soft);
 }
 

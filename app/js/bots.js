@@ -20,3 +20,23 @@ export async function choose(engine, fen, bot, soft, random = Math.random) {
   }
   return softChoice(await engine.scores(fen, soft.depth), bot.temperature, soft.clamp, random());
 }
+
+/** Placement, trait et roques : même clé que position_key() dans chesscoach/play/styles.py. */
+export const positionKey = (fen) => fen.split(" ").slice(0, 3).join(" ");
+
+/** Coup d'un adversaire au répertoire inhabituel : répertoire, puis mise en place favorite, puis jeu ordinaire (D-021). */
+export async function chooseStyle(engine, fen, style, setup, soft, random = Math.random) {
+  const known = style.book[positionKey(fen)];
+  if (known) return known[Math.floor(random() * known.length)];
+  const [, turn, , , , number] = fen.split(" ");
+  const ply = 2 * (number - 1) + (turn === "w" ? 0 : 1);
+  const wanted = style.setup[turn === "w" ? "white" : "black"] || [];
+  if (wanted.length && ply < setup.maxPly) {
+    const scored = await engine.scores(fen, setup.depth);
+    const best = Math.max(...scored.map((s) => s.cp));
+    const fine = new Set(scored.filter((s) => best - s.cp <= setup.margin).map((s) => s.move));
+    const move = wanted.find((m) => fine.has(m));
+    if (move) return move;
+  }
+  return choose(engine, fen, style.engine, soft, random);
+}

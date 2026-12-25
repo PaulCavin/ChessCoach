@@ -8,6 +8,9 @@ import pytest
 
 from chesscoach.app import build
 from chesscoach.app.puzzles import QUOTAS, select, theme_of
+from chesscoach.learn.openings import ALL, GAMBITS, OPENINGS
+from chesscoach.learn.openings_facts import FACTS, position
+from chesscoach.play.styles import STYLES, book
 
 APP = build.ROOT / "app"
 PUZZLES = json.loads((APP / "data" / "puzzles.json").read_text(encoding="utf-8"))
@@ -66,3 +69,47 @@ def test_selection_respects_quotas_and_removes_duplicates():
     found = [{"id": f"{i:04}", "theme": "mate1"} for i in range(quota + 5)]
     kept = select(found + found)
     assert len(kept) == quota == len({p["id"] for p in kept})
+
+
+def test_openings_are_complete():
+    facts = json.loads(FACTS.read_text(encoding="utf-8"))
+    assert list(facts) == [o.id for o in ALL], "relancer python -m chesscoach.learn.openings_facts"
+    assert len({o.id for o in ALL}) == len(ALL)
+    assert {o.side for o in OPENINGS} == {o.side for o in GAMBITS} == {"white", "black"}
+    for o in ALL:
+        board = position(o.main.moves)
+        assert board.turn == (o.side == "white"), f"{o.id} : l'élève doit avoir le trait en milieu de partie"
+        assert o.pros and o.cons and o.plans
+        assert len(facts[o.id]["ends"]) == len(o.extra)
+        assert facts[o.id]["wins"] + facts[o.id]["draws"] <= facts[o.id]["games"]
+        for line in (o.main, *o.extra):
+            assert set(line.notes) <= set(range(1, len(line.moves.split()) + 1))
+        for x in facts[o.id]["exercises"]:
+            exercise = chess.Board(x["fen"])
+            assert exercise.turn == board.turn
+            exercise.parse_san(x["san"])
+
+
+def test_gambits_teach_a_trap_and_a_defence():
+    for o in GAMBITS:
+        assert o.gambit and len(o.extra) >= 2, o.id
+        assert any(line.side and line.side != o.side for line in o.extra), f"{o.id} : pas de défense à jouer"
+
+
+def test_compare_counts_both_sides():
+    board = chess.Board()
+    for san in "e4 e5 Nf3 Nc6 Bc4 Bc5 O-O".split():
+        board.push_san(san)
+    rows = {label: values for label, *values in build.compare(board, chess.WHITE)}
+    assert rows["Pions"] == [8, 8]
+    assert rows["Cavaliers et fous sortis"] == [2, 2]
+    assert rows["Roi roqué"] == ["oui", "pas encore"]
+    assert rows["Pions au centre (d4, e4, d5, e5)"] == [1, 1]
+    assert list(rows.values()) == [v[::-1] for v in (r[1:] for r in build.compare(board, chess.BLACK))]
+
+
+def test_styles_cover_800_to_1500_and_start_differently():
+    elos = [s.elo for s in STYLES]
+    assert elos == sorted(elos) and min(elos) >= 750 and max(elos) <= 1550
+    first = {move for s in STYLES for move in book(s).get("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq", [])}
+    assert first - {"e2e4", "d2d4", "c2c4", "g1f3"}

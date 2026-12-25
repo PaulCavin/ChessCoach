@@ -173,22 +173,33 @@ def exercise_payload(ex: Exercise) -> dict:
     }
 
 
+def line_steps(moves: str, white: bool, notes: dict[int, str]) -> tuple[list[dict], str]:
+    """Étapes d'une suite de coups où l'élève joue un camp ; retourne aussi la position finale."""
+    board = chess.Board()
+    guess = [ply for ply in range(1, len(moves.split()) + 1) if (ply % 2 == 1) == white]
+    return _steps(board, moves, set(guess), notes), board.fen()
+
+
+def _steps(board: chess.Board, moves: str, guess: set[int], notes: dict[int, str]) -> list[dict]:
+    steps = []
+    for ply, san in enumerate(moves.split(), start=1):
+        move = board.parse_san(san)
+        number = f"{board.fullmove_number}{'.' if board.turn else '…'}"
+        step = {"fen": board.fen(), "move": _code(board, move), "san": board.san(move), "user": ply in guess}
+        if step["user"]:
+            step |= {"legal": legal_moves(board), "accept": []}
+        if ply in notes:
+            step["note"] = f"{number}{french(step['san'])} : {notes[ply]}"
+        steps.append(step)
+        board.push(move)
+    return steps
+
+
 def game_payload(lesson: Lesson) -> dict:
     game = lesson.game
     assert game is not None
     board = chess.Board()
-    steps = []
-    for ply, san in enumerate(game.moves.split(), start=1):
-        move = board.parse_san(san)
-        number = f"{board.fullmove_number}{'.' if board.turn else '…'}"
-        step = {"fen": board.fen(), "move": _code(board, move), "san": board.san(move), "user": ply in game.guess}
-        if step["user"]:
-            step |= {"legal": legal_moves(board), "accept": []}
-        note = game.guess.get(ply) or game.notes.get(ply)
-        if note:
-            step["note"] = f"{number}{french(step['san'])} : {note}"
-        steps.append(step)
-        board.push(move)
+    steps = _steps(board, game.moves, set(game.guess), {**game.notes, **game.guess})
     return {
         "prompt": "Trouve le coup joué dans la partie.",
         "explain": f"{game.white} – {game.black}, {game.event} : {game.result}.",

@@ -3,7 +3,7 @@ import * as db from "./db.js";
 import { Engine } from "./engine.js";
 import { lessonStates } from "./path.js";
 import { DEFAULT_START, estimate } from "./rating.js";
-import { analyse } from "./session.js";
+import { analyse, opponentName } from "./session.js";
 import { mistakesOf } from "./training.js";
 import { parsePgn } from "./chesscom.js";
 
@@ -23,6 +23,7 @@ export function asset(path) {
 }
 
 export const content = () => asset("generated/content.json");
+export const openingsData = () => asset("generated/openings.json");
 export const engine = new Engine();
 
 export async function ratedGames() {
@@ -68,7 +69,7 @@ async function compute(store, key, onProgress) {
   if (row.report) return row.report;
   const played = store === "games" ? row : { ...parsePgn(row.pgn), color: row.color };
   const result = await analyse(played, engine, onProgress);
-  const label = store === "games" ? `contre le coach (${row.opponent})` : `contre ${row.opponent}`;
+  const label = store === "games" ? `contre ${opponentName(row, await content())}` : `contre ${row.opponent}`;
   const ts = store === "games" ? row.finished : row.played;
   // Les positions d'abord : si l'appli est fermée entre les deux écritures, le bilan est simplement refait.
   await db.putAll("mistakes", mistakesOf(`${store}:${key}`, label, result, ts));

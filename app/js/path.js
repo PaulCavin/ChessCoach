@@ -22,6 +22,18 @@ export function lessonStates(content, runs) {
   return out;
 }
 
+/** Passages enregistrés pour les ouvertures : la ligne principale, les autres lignes, les exercices. */
+export const openingKey = (id, part = "") => `op:${id}${part === "" ? "" : `/${part}`}`;
+
+/** État de chaque ligne et série d'exercices, avec la même règle que les leçons. */
+export function openingStates(openings, mastery, runs) {
+  const parts = openings.flatMap((o) => [
+    ...o.lines.map((_, i) => ({ id: openingKey(o.id, i || ""), opening: o })),
+    { id: openingKey(o.id, "ex"), opening: o },
+  ]);
+  return lessonStates({ lessons: parts, mastery }, runs);
+}
+
 /** Révision due, puis étape du joueur, puis suite, puis étapes précédentes. */
 export function nextLesson(content, states, elo, now) {
   const all = [...states.values()];

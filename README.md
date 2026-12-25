@@ -67,9 +67,16 @@ cp .env.example .env                        # clé d'API du LLM (facultatif, fic
 
 ### Sur un téléphone Android, sans rien installer d'autre
 
-L'appli autonome vit dans `app/` : leçons, parties contre le coach, Elo estimé, tactique, import Chess.com et bilans, le
-tout sur le téléphone et hors connexion. Ouvrez **https://paulcavin.github.io/ChessCoach/** dans Chrome, puis menu ⋮ et
+L'appli autonome vit dans `app/` : leçons, ouvertures et gambits, parties contre le coach, Elo estimé, tactique, import
+Chess.com et bilans, le tout sur le téléphone et hors connexion. Ouvrez **https://paulcavin.github.io/ChessCoach/** dans Chrome, puis menu ⋮ et
 « Ajouter à l'écran d'accueil ». Les données restent dans Chrome : pensez à la sauvegarde (Réglages).
+
+Ce qu'elle a en plus de la version Python (D-021) :
+
+- **12 ouvertures et 11 gambits** : la ligne commentée, puis le milieu de partie (avantages, inconvénients, plans joués
+  sur l'échiquier, chiffres), des exercices, et la suite à jouer contre le coach. Pour les gambits, un piège ou une
+  erreur typique et la bonne défense.
+- **8 adversaires originaux**, de 840 à 1500, chacun avec son répertoire inhabituel.
 
 Pour la modifier : `python -m chesscoach.app.build` après un changement de leçon ou d'adversaire, puis
 `node --test tests/app/*.test.mjs`. La fusion dans `main` met le site à jour (une fois GitHub Pages activé : Settings >
