@@ -529,3 +529,196 @@ analysées restent en base.
 24 parties à profondeur 14 avec 3 moteurs prennent 16,7 s contre 16,8 s avant. Un
 `ProcessPoolExecutor` a été essayé et rejeté : le fil interne de python-chess empêchait
 les processus de se terminer (constaté sous Python 3.13).
+
+---
+
+## D-018 — Parcours d'apprentissage par étapes (2026-12-24, adoptée)
+
+**Contexte.** Demande de l'utilisateur : s'inspirer des vidéos YouTube de coaching et de parties pédagogiques pour
+faire une vraie application d'apprentissage, du débutant au joueur confirmé. Jusqu'ici, le coach ne partait que des
+parties Chess.com déjà jouées : rien à faire pour quelqu'un qui débute.
+
+**Sources.** Les vidéos n'ont pas été visionnées : l'étude s'appuie sur les titres, descriptions et notes publiées par
+des spectateurs. Ce qui en est retenu :
+- *Building Habits* (chessbrah, Aman Hambleton) : peu de règles par tranche d'Elo, et des interdits au début ;
+- *Chess Fundamentals* (John Bartholomew) : pièces non défendues, coordination, erreurs typiques, échanges ;
+- parties commentées de Daniel Naroditsky : passer en revue échecs, prises et menaces, « et si je le jouais quand même ? » ;
+- ChessDojo : rejouer contre un adversaire à partir d'une position donnée.
+
+**Choix.**
+- `learn/curriculum.py` : 5 étapes, 25 leçons. Une leçon = une idée, une question à se poser en partie, des exercices
+  ou une partie modèle où l'on devine les coups, parfois une position à jouer contre le coach.
+- Textes et positions propres au projet, aucune transcription : les vidéos sont protégées, on renvoie vers elles.
+  La plupart des positions tactiques viennent des parties du tournoi de calibration (D-019). Les quatre parties
+  modèles sont historiques ; leurs commentaires sont écrits pour le projet.
+- L'oracle reste Stockfish : `python -m chesscoach.learn.check` vérifie chaque solution. Aucun LLM.
+- Une leçon est acquise à 80 % de réussite du premier coup (seuil de D-013) et revient selon FSRS, une carte par leçon.
+- Données dans `data/learning.sqlite`, **fichier séparé** : ni le schéma de la base principale, ni la taxonomie, ni le
+  format de la mémoire ne changent. Le parcours marche sans compte Chess.com.
+- Notation française des coups (R, D, T, F, C) dans ces pages.
+
+**Raison.** Rester dans l'architecture de D-016 (Termux) rend le parcours utilisable tout de suite. Le contenu est
+déclaratif : il se reprendra tel quel dans une future appli.
+
+---
+
+## D-019 — Elo estimé par le jeu, adversaires calibrés (2026-12-24, adoptée)
+
+**Contexte.** Demande de l'utilisateur : juger l'Elo du joueur par le jeu.
+
+**Options.**
+1. Déduire l'Elo de la qualité des coups d'une partie — rejetée comme source du chiffre : même un réseau entraîné sur
+   des parties Lichess se trompe de 182 points en moyenne (arXiv 2409.11506), et le projet n'a pas de données pour
+   calibrer une telle formule.
+2. Des résultats contre des adversaires de force connue — **retenue**.
+
+**Choix.**
+- `play/bots.py` : 14 adversaires de 600 à 2400. À partir de 1400, bridage officiel de Stockfish (`UCI_Elo`). En
+  dessous, coup tiré au sort parmi les coups notés à profondeur 3, avec une « température » d'autant plus haute que
+  l'adversaire est faible.
+- Calibration (`play/calibrate.py`) : 2 360 parties utiles entre températures et ancres `UCI_Elo` 1320 et 1500.
+
+| Température | 900 | 500 | 320 | 220 | 150 | 100 | 60 |
+|---|---|---|---|---|---|---|---|
+| Elo mesuré | 604 | 658 | 713 | 795 | 888 | 1000 | 1252 |
+| Écart-type | 43 | 34 | 29 | 26 | 28 | 24 | 19 |
+
+- `play/rating.py` : estimation bayésienne sur grille, écart-type initial de 350 autour du niveau déclaré, poids
+  réduit de 5 % par partie plus récente. Fourchette à 90 % toujours affichée, « provisoire » avant 5 parties.
+  Sur joueurs simulés partis de 1000, après 20 parties : biais inférieur à 25 points de 400 à 2000, erreur typique de
+  75 à 100 points. Après 5 parties, un joueur à 2000 est encore sous-estimé de près de 280 points.
+- Après la partie, bilan à profondeur 12 avec les règles de D-006, et renvoi vers la leçon qui travaille l'erreur.
+
+**Limite connue.** L'échelle est celle de Stockfish, mesurée entre programmes. Seul repère humain disponible : le
+corpus de D-005 (joueur à ~790 en rapid Chess.com) perd 77 cp par coup, notre adversaire à 1000 en perd 82
+(profondeur 12). L'échelle semble donc plus haute que Chess.com d'environ 200 points à ce niveau. C'est un seul
+joueur : l'écart est annoncé à l'écran, pas corrigé. Les seuils des étapes (800, 1100, 1400, 1800) en tiennent compte.
+À revoir dès que l'utilisateur aura joué une dizaine de parties contre le coach, en comparant avec sa cote.
+
+---
+
+## D-020 — Appli Android autonome, sans Termux (2026-12-24, choix de l'utilisateur)
+
+**Contexte.** D-016 prévoyait Termux d'abord, puis une appli JavaScript « après usage réel ». L'utilisateur a choisi
+de lancer l'appli autonome tout de suite : cette décision remplace l'ordre de D-016. La version Termux reste.
+
+**Options.**
+1. APK natif — écarté pour l'instant : signature, distribution hors Play Store et réglage « sources inconnues ».
+2. **Appli web installable (PWA)** — retenue : Chrome l'installe comme une appli, elle se met à jour seule et marche
+   hors connexion. Les mêmes fichiers pourront être emballés dans un APK plus tard.
+
+**Choix.**
+- `app/` : fichiers statiques, modules JavaScript sans framework ni étape de compilation. Publication sur GitHub Pages
+  par `.github/workflows/app.yml`, après les tests. Le service worker copie tous les fichiers à l'installation ; une
+  mise à jour attend l'ouverture suivante.
+- **Oracle inchangé** : Stockfish 19 « lite » en WebAssembly (GPL v3, fichiers et licence dans `app/vendor/`) et
+  chess.js pour les règles. Aucun LLM dans l'appli.
+- **Une seule source** : `python -m chesscoach.app.build` exporte leçons, adversaires et échiquier depuis le code
+  Python. Le reste (Elo, FSRS, pertes, classification D-006) est porté à la main et comparé à la version Python sur des
+  cas tirés au sort : `tests/app/vectors.json`, 24 parties, chaque coup classé.
+- **Données** dans IndexedDB, sur le téléphone seulement, avec sauvegarde et restauration par fichier. Rien n'est
+  envoyé, sauf la demande des parties à l'API publique de Chess.com. Ni la base SQLite, ni la taxonomie, ni la mémoire
+  d'apprenant ne changent ; les deux versions ne partagent pas leurs données.
+- **Rejouer mes erreurs** : une carte FSRS par type d'erreur, comme en D-013. Différence : le moteur étant là, un autre
+  coup que le meilleur est évalué (moins de 50 centipions perdus : bon ; moins de 100 : moyen ; sinon : à revoir).
+- **Tactique hors connexion** : positions tirées des parties du tournoi de calibration (`chesscoach/app/puzzles.py`),
+  gardées si un seul coup convient (200 centipions devant le deuxième, profondeur 18) : 815 positions en neuf thèmes. La base Lichess (D-014) reste
+  dans la version Python.
+- Différence assumée avec python-chess : la triple répétition est constatée sur l'échiquier, pas réclamée un coup plus tôt.
+
+**Force des adversaires.** Les niveaux de D-019 ont été mesurés avec Stockfish 17.1 natif. Contrôle : le même
+adversaire joué par le moteur de l'appli contre sa version native, 120 parties par niveau sauf mention.
+
+| Niveau | 600 | 800 | 1000 | 1250 | 1400 | 1550 | 1700 | 1850 | 2000 |
+|---|---|---|---|---|---|---|---|---|---|
+| Écart de l'appli (Elo) | +17 | +58 | +26 | +44 | −12 | −29 | +130 | +17 | −17 |
+| Marge à 95 % | ±26 | ±35 | ±42 | ±43 | ±59 | ±85 | ±61 | ±81 | ±57 |
+
+(60 parties seulement à 1550 et 1850 ; à 1700, l'écart a été retrouvé sur 60 autres parties.)
+
+L'écart à 1700 vient de la version native, pas de l'appli : dans l'appli, les niveaux voisins se suivent dans le bon
+ordre, à 211 (1400 → 1550), 130, 86 puis 64 points (1850 → 2000) pour 150 annoncés, 120 parties par paire, marge de ±55
+à ±70. Aucun niveau n'est donc corrigé. Les niveaux au-dessus de 1700 sont plus serrés que leur étiquette, et la
+version Termux surestime son adversaire à 1700. Les niveaux 2200 et 2400 n'ont pas été contrôlés.
+
+**Reste à vérifier.** Un vrai téléphone, et l'import direct depuis Chess.com. L'API autorise les autres sites
+(`access-control-allow-origin: *`, contrôlé par la CI), mais elle refuse un navigateur automatisé lancé depuis un
+serveur : l'essai complet n'a donc pas pu être fait. Des développeurs signalent aussi des refus intermittents. D'où les
+nouveaux essais automatiques et, en secours, l'import d'un PGN.
+
+---
+
+## D-021 — Ouvertures, gambits et adversaires au répertoire inhabituel (2026-12-25, demande de l'utilisateur)
+
+**Demande.** Des adversaires entre 800 et 1500 qui sortent des ouvertures classiques, une partie « ouvertures » qui fait
+comprendre ce que chacune apporte une fois en milieu de partie, et une partie « gambits ».
+
+**Choix.**
+- **Peu de lignes, beaucoup de milieu de partie.** 12 ouvertures et 11 gambits (`learn/openings.py`), une seule ligne
+  principale chacun. Elle s'arrête quand c'est à l'élève de jouer : c'est de là que partent les plans, montrés sur
+  l'échiquier, et la partie « Jouer la suite contre le coach », qui ne compte pas pour l'Elo.
+- **Un gambit a trois lignes** : le gambit lui-même, un piège ou une erreur typique de l'adversaire, et la bonne défense
+  à jouer quand on le subit. Le mot « piège » est réservé aux lignes où Stockfish voit un vrai gain.
+- **Les textes sont écrits à la main, les coups sont contrôlés par Stockfish** :
+  `python -m chesscoach.learn.openings_facts --check` refuse un coup conseillé qui perd plus de 60 centipions
+  (140 dans un gambit) et un « piège » où l'adversaire n'a rien raté.
+- **Des chiffres calculés, pas recopiés** (`openings_facts.json`) : éval en sortie d'ouverture (profondeur 20), et 100
+  parties simulées entre deux adversaires du coach à 1000. Ce ne sont **pas** des statistiques de joueurs humains : la
+  base de Lichess n'est pas accessible depuis l'environnement de développement. La marge est d'environ ±10 points de
+  pourcentage : les petits écarts entre ouvertures ne veulent rien dire. Une partie arrêtée au 120e coup compte nulle.
+- **Exercices** tirés de ces mêmes parties, dans les 12 coups qui suivent l'ouverture, avec une seule bonne réponse.
+- **Révisions** : chaque ligne et chaque série d'exercices a sa carte FSRS, avec la règle des leçons (D-018). Elles sont
+  gardées dans le même magasin `runs` de l'appli, sous des identifiants `op:…`. Aucun format existant ne change.
+- **Appli autonome seulement.** La version Termux garde ses adversaires classiques ; le contenu et les calculs, eux,
+  sont en Python et servent aux deux.
+
+**Adversaires originaux** (`play/styles.py`). Un répertoire inhabituel, puis une mise en place favorite tant qu'elle ne
+coûte pas plus de 40 centipions, puis exactement le jeu d'un adversaire classique (D-019). Leur ouverture change donc un
+peu leur force : elle est mesurée contre l'adversaire classique de même réglage, 200 parties chacun.
+
+| Adversaire | Répertoire | Réglage | Écart mesuré (95 %) | Elo affiché |
+|---|---|---|---|---|
+| L'Hippopotame | fianchettos, rien au-delà de la 3e rangée | 800 | +37 ± 31 | 840 |
+| L'Orang-outan | 1. b4 ; 1... b6 | 900 | −16 ± 31 | 900 |
+| Le Renard | 1. b3 ; 1... Cc6 | 1000 | +17 ± 37 | 1000 |
+| Le Faucon | cavaliers rapides vers c7 ; centre ouvert avec les noirs | 1100 | +54 ± 38 | 1150 |
+| Le Flibustier | danois, viennois ; Budapest, Stafford | 1150 | +14 ± 36 | 1150 |
+| L'Albatros | 1. f4 ; Alekhine | 1250 | −9 ± 40 | 1250 |
+| Le Mousquetaire | gambit du roi, Evans ; Benko, Albin | 1400 | +9 ± 47 | 1400 |
+| Le Chat noir | 2. Fg5 ; centre laissé à l'adversaire | 1500 | −33 ± 47 | 1500 |
+
+L'Elo affiché n'est corrigé que si l'écart dépasse la marge.
+
+---
+
+## D-022 — Cours de notation et livres libres de droits (2026-12-25, demande de l'utilisateur)
+
+**Demande.** Un cours pour débutant, vers 800-1000, pour apprendre à lire et jouer les coups écrits (Fa7, Cbd6…), et
+s'appuyer sur des livres d'échecs dont les droits sont éteints, par exemple Tartakover.
+
+**Lecture retenue.** « L'apprentissage des coups » est compris comme la notation. Onze leçons, de la case au livre
+(`learn/notation.py`) : cases, pièces, prises, échecs et roque, précision (Cbd6, T1d2), promotion, suivre une ligne, lire
+sans bouger les pièces, vieux livres anglais, puis une partie de Capablanca à rejouer des deux côtés. Trois
+entraînements sans fin : jouer le coup annoncé, nommer le coup montré, trouver la case sans coordonnées, avec le temps
+moyen. Un tirage sur trois environ vise les coups du type Cbd6.
+
+- Rien n'est jugé : la bonne réponse et l'explication découlent des règles. Les tests exigent que chaque coup soit écrit
+  exactement (précision, « + », « # »).
+- Appli autonome seulement, comme D-021. Les passages vont dans `runs`, sous `no:…`, avec les révisions de D-018.
+
+**Droits d'auteur.** Le dépôt est public : un livre n'y entre que s'il est libre **en France** (70 ans après la mort de
+l'auteur, à partir du 1er janvier suivant) **et aux États-Unis**, où il est hébergé (publié avant 1931 au 1er janvier 2026,
+avant 1932 au 1er janvier 2027). Une traduction a ses propres droits. Les coups d'une partie sont des faits : ils ne sont
+pas protégés ; les commentaires le sont.
+
+| Auteur | Mort | France | États-Unis | Usage |
+|---|---|---|---|---|
+| Philidor, *Analyse du jeu des échecs* (en français) | 1795 | libre | libre | possible |
+| Capablanca, *Chess Fundamentals* (1921) | 1942 | libre | libre | **utilisé** : exemple 54 |
+| Tartakover, *Die hypermoderne Schachpartie* (1924) | 4 février 1956 | **libre le 1er janvier 2027** | libre | à partir de 2027, original allemand |
+| Tartakover, *Bréviaire des échecs* (Stock, 1934) | 4 février 1956 | **libre le 1er janvier 2027** | pas avant 2030 (95 ans après parution) | citer ou résumer, ne pas recopier dans le dépôt |
+| Tartakover et du Mont, *500 Master Games of Chess* (1952) | du Mont est coauteur | non vérifié | protégé si le droit y a été maintenu | non |
+
+Ce tableau est une lecture des règles, pas un avis juridique. Les prorogations de guerre françaises ne s'ajoutent en
+principe pas aux 70 ans (Cour de cassation, 27 février 2007), sauf pour les auteurs « morts pour la France ».
+Les commentaires du cours sont écrits pour ChessCoach ; seuls les coups viennent du livre.

@@ -38,6 +38,18 @@ la fluidité de la prose.
 6. **Rappel espacé** — un planificateur FSRS révise chaque type d'erreur ; un type est considéré
    acquis quand votre réussite dépasse 80 % **et** que le motif recule dans vos parties réelles.
 
+## Le parcours : apprendre du débutant au joueur confirmé
+
+La page `/learn` marche sans compte Chess.com et sans LLM :
+
+- **25 leçons en 5 étapes**, de « ne plus donner ses pièces » aux finales de précision. Chaque leçon tient en une
+  idée, une question à se poser en partie et quelques exercices vérifiés par Stockfish, avec un lien vers les vidéos
+  de coachs dont la méthode l'a inspirée. Quatre sont des parties historiques où l'on devine les coups.
+- **Un Elo estimé par le jeu** : des parties contre 14 adversaires calibrés, de 600 à 2400. La fourchette d'incertitude
+  est toujours affichée. L'échelle est celle de Stockfish, pas celle de Chess.com (voir D-019).
+- **Un bilan après chaque partie**, qui renvoie vers la leçon correspondant à l'erreur.
+- **Neuf positions à jouer** contre le coach : mats élémentaires, finales de pions, Lucena, Philidor.
+
 ## Installation
 
 Prérequis : **Python 3.11 ou plus récent** (Stockfish est téléchargé par le script). Vérifiez avec
@@ -53,9 +65,27 @@ sh scripts/install_stockfish.sh            # Stockfish 17.1 : Linux, macOS (Inte
 cp .env.example .env                        # clé d'API du LLM (facultatif, fichier ignoré par git)
 ```
 
+### Sur un téléphone Android, sans rien installer d'autre
+
+L'appli autonome vit dans `app/` : leçons, ouvertures et gambits, parties contre le coach, Elo estimé, tactique, import
+Chess.com et bilans, le tout sur le téléphone et hors connexion. Ouvrez **https://paulcavin.github.io/ChessCoach/** dans Chrome, puis menu ⋮ et
+« Ajouter à l'écran d'accueil ». Les données restent dans Chrome : pensez à la sauvegarde (Réglages).
+
+Ce qu'elle a en plus de la version Python (D-021) :
+
+- **Lire les coups** (D-022) : onze leçons de notation, de la case à une partie de Capablanca, et trois entraînements.
+- **12 ouvertures et 11 gambits** : la ligne commentée, puis le milieu de partie (avantages, inconvénients, plans joués
+  sur l'échiquier, chiffres), des exercices, et la suite à jouer contre le coach. Pour les gambits, un piège ou une
+  erreur typique et la bonne défense.
+- **8 adversaires originaux**, de 840 à 1500, chacun avec son répertoire inhabituel.
+
+Pour la modifier : `python -m chesscoach.app.build` après un changement de leçon ou d'adversaire, puis
+`node --test tests/app/*.test.mjs`. La fusion dans `main` met le site à jour (une fois GitHub Pages activé : Settings >
+Pages > Source : GitHub Actions).
+
 ### Sur un téléphone Android (Termux)
 
-Le coach tourne entièrement sur le téléphone, sans serveur distant.
+La version Python complète, avec les puzzles Lichess et le LLM facultatif, sans serveur distant.
 
 ```bash
 pkg install -y git && git clone https://github.com/PaulCavin/ChessCoach && cd ChessCoach
@@ -78,6 +108,8 @@ votre machine (`127.0.0.1`). Les pages :
 
 | Page | Contenu |
 |---|---|
+| `/learn` | parcours : Elo estimé, leçon du jour, les 5 étapes |
+| `/play` | partie contre le coach, qui compte pour l'Elo |
 | `/` | vos dernières parties analysées |
 | `/game/<n>` | bilan interactif : échiquier jouable, courbe d'éval, moments critiques, mode « à toi de jouer », exercice |
 | `/puzzle` | puzzles Lichess du type d'erreur le plus en retard, résolus dans l'échiquier |
@@ -86,6 +118,8 @@ votre machine (`127.0.0.1`). Les pages :
 Autres commandes utiles :
 
 ```bash
+python -m chesscoach.learn.check                   # vérifie toutes les leçons avec Stockfish
+python -m chesscoach.play.calibrate                # rejoue le tournoi de calibration des adversaires
 python -m chesscoach.puzzles.lichess --min-rating 600 --max-rating 1400 --limit-per-tag 400
                                                    # base Lichess CC0, filtrée en flux (~2 500 puzzles, 1 Mo)
 python -m chesscoach.cli.review   --username <pseudo>   # plan de révision du jour (FSRS)
@@ -107,7 +141,7 @@ jamais le PGN complet ni des données personnelles.
 n'importe quel éditeur : une note par type d'erreur (occurrences, réussite, état FSRS, prochaine
 révision), une note par session, un profil. Chaque fichier se termine par une section `## Notes`
 qui **vous appartient** : le programme la relit et ne la réécrit jamais. Les données de
-référence sont dans SQLite (`data/chesscoach.sqlite`, un seul fichier à sauvegarder).
+référence sont dans SQLite : `data/chesscoach.sqlite`, et `data/learning.sqlite` pour le parcours.
 
 ## La taxonomie
 
@@ -126,6 +160,8 @@ chesscoach/
   taxonomy/    les 10 types d'erreurs et leurs règles déterministes
   agents/      faits → prompt versionné → LLM → critique (code)
   memory/      mémoire d'apprenant Markdown, FSRS, sortie d'un type
+  learn/       parcours : leçons, parties modèles, progression
+  play/        adversaires calibrés, parties contre le coach, Elo estimé
   puzzles/     import Lichess filtré, sélection par type
   report/      rapport Markdown, bilans HTML, échiquier interactif, progression
   eval/        jeu d'évaluation : affirmations à accepter / rejeter

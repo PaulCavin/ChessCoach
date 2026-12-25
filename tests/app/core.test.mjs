@@ -1,0 +1,322 @@
+// `node --test tests/app/*.test.mjs` : la version JavaScript doit donner les mêmes réponses que la version Python.
+// vectors.json est produit par `python -m chesscoach.app.build`.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { criticalMoments, moveLosses } from "../../app/js/analysis.js";
+import { choose, chooseStyle, closest, positionKey, softChoice } from "../../app/js/bots.js";
+import { fromApi, fromPgn, parsePgn, recentGames, splitPgn } from "../../app/js/chesscom.js";
+import { classify } from "../../app/js/classify.js";
+import { parseInfo } from "../../app/js/engine.js";
+import { review } from "../../app/js/fsrs.js";
+import { drill, explainMove, nameChoices, toItem } from "../../app/js/notation.js";
+import { lessonForTag, lessonStates, nextLesson, openingStates } from "../../app/js/path.js";
+import { estimate } from "../../app/js/rating.js";
+import { analyse, boardOf, legalCodes, newGame, opponentName, push, reply } from "../../app/js/session.js";
+import { dueTags, mistakesOf, nextPuzzle, tagStates } from "../../app/js/training.js";
+import { Chess } from "../../app/vendor/chess.js";
+
+const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
+const vectors = json("vectors.json");
+const content = json("../../app/generated/content.json");
+const { openings } = json("../../app/generated/openings.json");
+const notation = json("../../app/generated/notation.json");
+const DAY = 86400000;
+
+test("Elo : mêmes estimations que rating.py", () => {
+  for (const { start, games, elo, low, high } of vectors.rating) {
+    assert.deepEqual(estimate(games, start), { elo, low, high, games: games.length });
+  }
+});
+
+test("révisions : mêmes cartes que fsrs.py", () => {
+  for (const { steps } of vectors.fsrs) {
+    let card = null;
+    for (const s of steps) {
+      card = review(card, s.grade, s.ts);
+      assert.ok(Math.abs(card.stability - s.stability) < 1e-9 * s.stability);
+      assert.ok(Math.abs(card.difficulty - s.difficulty) < 1e-9);
+      assert.equal(card.due, s.due);
+      assert.equal(card.state, s.state);
+    }
+  }
+});
+
+test("bilan : mêmes pertes, moments et types d'erreur que la version Python", () => {
+  let moves = 0;
+  for (const g of vectors.games) {
+    const losses = moveLosses(g.evals);
+    assert.deepEqual(losses.map((m) => m.loss), g.losses);
+    assert.deepEqual(criticalMoments(losses, g.color).map((m) => m.ply), g.critical);
+    const board = new Chess();
+    g.moves.forEach((uci, i) => {
+      const fen = board.fen();
+      assert.equal(classify(fen, uci, g.evals[i], g.evals[i + 1]), g.tags[i], `${fen} ${uci}`);
+      assert.equal(board.move(uci).san, g.sans[i]);
+      moves++;
+    });
+  }
+  assert.ok(moves > 1500);
+});
+
+test("leçons : les coups légaux précalculés sont ceux de chess.js", () => {
+  for (const lesson of content.lessons) {
+    for (const item of lesson.items) {
+      for (const s of item.steps.filter((x) => x.user)) {
+        assert.deepEqual(legalCodes(new Chess(s.fen)).sort(), [...s.legal].sort());
+      }
+    }
+  }
+});
+
+test("parcours : révision due d'abord, puis l'étape du joueur", () => {
+  const now = Date.UTC(2026, 0, 10);
+  assert.equal(nextLesson(content, lessonStates(content, []), 1200, now).lesson.stage, 3);
+  const runs = [{ lesson: content.lessons[0].id, correct: 1, total: 4, ts: now - 5 * DAY }];
+  const states = lessonStates(content, runs);
+  assert.equal(states.get(content.lessons[0].id).mastered, false);
+  assert.deepEqual(nextLesson(content, states, 1200, now), {
+    lesson: content.lessons[0],
+    why: "à revoir aujourd'hui",
+  });
+  for (const tag of Object.keys(content.tagLabels)) {
+    const lesson = lessonForTag(content, tag, 800);
+    if (lesson) assert.ok(lesson.tags.includes(tag));
+  }
+});
+
+test("adversaires : tirage au sort pondéré et bridage officiel", async () => {
+  const scored = [{ move: "a", cp: 100 }, { move: "b", cp: 0 }, { move: "c", cp: -100000 }];
+  const share = (random) => softChoice(scored, 100, 1000, random);
+  const pA = 1 / (1 + Math.exp(-1) + Math.exp(-11));
+  assert.equal(share(0), "a");
+  assert.equal(share(pA - 1e-6), "a");
+  assert.equal(share(pA + 1e-6), "b");
+  assert.equal(share(1 - 1e-9), "c");
+  assert.equal(closest(content.bots, 1040).elo, 1000);
+  const asked = [];
+  const engine = { play: async (_, limits) => (asked.push(limits), "e2e4") };
+  await choose(engine, "", content.bots.find((b) => b.elo === 2200), content.soft);
+  assert.deepEqual(asked, [{ depth: 12, movetime: 3000, elo: 2200 }]);
+});
+
+test("moteur : lecture des lignes info", () => {
+  const line = "info depth 3 seldepth 10 multipv 2 score cp -34 nodes 3850 nps 770000 time 5 pv c7c5 g1f3";
+  assert.deepEqual(parseInfo(line), { multipv: 2, cp: -34, mate: null, pv: ["c7c5", "g1f3"] });
+  assert.equal(parseInfo("info depth 9 score mate -2 pv a1a2").mate, -2);
+  assert.equal(parseInfo("info depth 9 score cp 12 lowerbound nodes 1 pv a1a2"), null);
+  assert.equal(parseInfo("info depth 0 score mate 0"), null);
+});
+
+test("partie : fin par mat, nulle, position d'entraînement tenue", () => {
+  let g = newGame({ bot: { elo: 800 }, color: "black" });
+  for (const m of ["f2f3", "e7e5", "g2g4", "d8h4"]) g = push(g, m);
+  assert.deepEqual([g.result, g.reason], ["win", "échec et mat"]);
+  assert.throws(() => push(newGame({ bot: { elo: 800 }, color: "white" }), "e2e5"));
+  g = newGame({ bot: { elo: 800 }, color: "white" });
+  for (const m of ["g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1", "f6g8"]) g = push(g, m);
+  assert.deepEqual([g.result, g.reason], ["draw", "triple répétition"]);
+  const hold = { ...Object.values(content.sparrings).find((s) => s.goal === "draw"), hold: 1 };
+  g = newGame({ sparring: hold });
+  for (let i = 0; i < 2; i++) g = push(g, legalCodes(boardOf(g))[0].slice(0, -1), hold);
+  assert.equal(g.result, "draw");
+  assert.match(g.reason, /^objectif atteint/);
+});
+
+test("bilan complet : le coup qui pend la dame est retrouvé, avec la leçon à revoir", async () => {
+  const game = { startFen: new Chess().fen(), color: "white", moves: ["e2e4", "e7e5", "d1h5", "b8c6", "h5h7", "h8h7"] };
+  const cps = [30, 30, 30, 0, 0, -900, -900];
+  const best = ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "h8h7", "g1f3"];
+  let i = 0;
+  const report = await analyse(game, {
+    evaluate: async () => ({ cp: cps[i], mate: null, best: best[i++], winner: null }),
+  });
+  assert.equal(report.blunders, 1);
+  assert.equal(report.moments[0].san, "Qxh7");
+  assert.equal(report.moments[0].bestSan, "Bc4");
+  const mistakes = mistakesOf("jeu:1", "x", report, 1);
+  assert.equal(mistakes[0].id, "jeu:1#5");
+  const states = tagStates(mistakes, []);
+  assert.equal(dueTags(states, 0)[0].tag, report.moments[0].tag);
+  const later = tagStates(mistakes, [{ tag: mistakes[0].tag, mistake: mistakes[0].id, grade: 3, ts: 0 }]);
+  assert.equal(dueTags(later, 1).length, 0);
+  assert.equal(dueTags(later, 30 * DAY).length, 1);
+});
+
+test("tactique : un exercice raté revient, un exercice réussi laisse la place", () => {
+  const puzzles = [
+    { id: "a", level: 1, theme: "free" },
+    { id: "b", level: 3, theme: "quiet" },
+  ];
+  const at = (tries, opts) => nextPuzzle(puzzles, tries, { now: 5 * DAY, random: () => 0, ...opts }).id;
+  assert.equal(at([], { level: 1 }), "a");
+  assert.equal(at([], { level: 3 }), "b");
+  assert.equal(at([{ puzzle: "a", ok: true, ts: 0 }], { level: 1 }), "b");
+  assert.equal(at([{ puzzle: "a", ok: false, ts: 0 }], { level: 3 }), "a");
+  assert.equal(at([], { theme: "quiet", level: 1 }), "b");
+});
+
+test("import Chess.com : parties récentes, variantes écartées, nouvel essai après un refus", async () => {
+  const pgn = readFileSync(new URL("../fixtures/sample_chesscom.pgn", import.meta.url), "utf8");
+  const blocks = splitPgn(pgn);
+  assert.ok(blocks.length >= 2);
+  const api = (over) => ({
+    url: "https://www.chess.com/game/live/1",
+    end_time: 1700000000,
+    rules: "chess",
+    pgn: blocks[0],
+    white: { username: "Moi", rating: 810, result: "win" },
+    black: { username: "Autre", rating: 790, result: "resigned" },
+    ...over,
+  });
+  const urls = [];
+  let refused = false;
+  const fetcher = async (url) => {
+    urls.push(url);
+    if (url.endsWith("/2026/02") && !refused) {
+      refused = true;
+      throw new TypeError("Failed to fetch");
+    }
+    const body = url.endsWith("archives")
+      ? { archives: ["2025/12", "2026/01", "2026/02"].map((m) => `https://api.chess.com/pub/player/moi/games/${m}`) }
+      : { games: [api(), api({ rules: "chess960" })] };
+    return { ok: true, json: async () => body };
+  };
+  const io = { fetcher, pause: async () => {} };
+  const got = await recentGames("Moi", io);
+  assert.equal(got.games.length, 2);
+  assert.deepEqual([got.oldest, got.more], ["2026/01", true]);
+  assert.equal(urls.filter((u) => u.endsWith("/2026/02")).length, 2);
+  assert.deepEqual([got.games[0].color, got.games[0].result, got.games[0].elo], ["white", "win", 810]);
+  assert.equal((await recentGames("Moi", { ...io, before: "2026/01" })).more, false);
+  assert.equal(fromApi("autre", api()).result, "loss");
+  await assert.rejects(recentGames("x", { fetcher: async () => ({ ok: false, status: 404 }) }), /pseudo/);
+  for (const b of blocks) assert.ok(parsePgn(b).moves.length > 0);
+});
+
+test("PGN collé : couleur, résultat, texte illisible", () => {
+  const pgn = '[White "Moi"]\n[Black "Autre"]\n[Result "0-1"]\n\n1. f3 e5 2. g4 Qh4# 0-1';
+  assert.deepEqual([fromPgn(pgn, "moi", "black").color, fromPgn(pgn, "moi", "black").result], ["white", "loss"]);
+  assert.equal(fromPgn(pgn, "", "black").result, "win");
+  assert.equal(fromPgn("1. e4 e5 2. Nf3", "", "white").result, null);
+  assert.throws(() => fromPgn("bonjour", "", "white"));
+  assert.throws(() => fromPgn("1. e5 e4", "", "white"));
+});
+
+test("adversaires originaux : même répertoire que styles.py, sur les positions de chess.js", () => {
+  const books = new Map(content.styles.map((s) => [s.id, s.book]));
+  for (const { style, fen, moves } of vectors.styles) assert.deepEqual(books.get(style)[positionKey(fen)] || [], moves);
+  // Rejoué par chess.js : les droits de roque et le placement doivent donner les mêmes clés.
+  for (const s of content.styles) {
+    for (const [key, moves] of Object.entries(s.book)) {
+      const board = new Chess(`${key} - 0 1`);
+      for (const uci of moves) assert.equal(positionKey(new Chess(board.fen()).fen()), key, uci);
+      for (const uci of moves) assert.ok(new Chess(board.fen()).move(uci));
+    }
+  }
+});
+
+test("adversaires originaux : répertoire, puis mise en place si elle ne coûte rien, puis jeu ordinaire", async () => {
+  const style = { book: { "a w -": ["b2b4"] }, setup: { white: ["f1g2", "d2d3"] }, engine: { elo: 800, temperature: 215 } };
+  const scores = [{ move: "e2e4", cp: 30 }, { move: "f1g2", cp: -100 }, { move: "d2d3", cp: 0 }];
+  const depths = [];
+  const engine = { scores: async (_, depth) => (depths.push(depth), scores) };
+  const ask = (fen) => chooseStyle(engine, fen, style, content.setup, content.soft, () => 0);
+  assert.equal(await ask("a w - - 0 1"), "b2b4");
+  assert.deepEqual(depths, []);
+  assert.equal(await ask("b w - - 0 5"), "d2d3");
+  assert.deepEqual(depths, [content.setup.depth]);
+  await ask("b w - - 0 13"); // ply 24 : plus de mise en place
+  assert.deepEqual(depths.slice(1), [content.soft.depth]);
+  await ask("b b - - 0 5"); // rien de prévu avec les noirs
+  assert.equal(depths.at(-1), content.soft.depth);
+});
+
+test("partie contre un adversaire original : elle garde son nom et son Elo", async () => {
+  const bot = content.styles[1];
+  const game = newGame({ bot, color: "black" });
+  assert.equal(game.opponent, bot.elo);
+  assert.equal(game.kind, "assess");
+  assert.equal(opponentName(game, content), `${bot.name} (${bot.elo})`);
+  assert.equal(await reply({}, game, content), "b2b4");
+  assert.equal(opponentName({ opponent: 1000 }, content), "1000");
+});
+
+test("ouvertures : lignes, plans et exercices jouables avec chess.js", () => {
+  for (const o of openings) {
+    for (const item of [...o.lines, ...o.exercises]) {
+      const board = new Chess(item.steps[0].fen);
+      for (const s of item.steps) {
+        assert.equal(board.fen(), s.fen);
+        if (s.user) assert.deepEqual(legalCodes(board).sort(), [...s.legal].sort());
+        assert.equal(board.move(s.move.slice(0, -1)).san, s.san);
+      }
+      assert.equal(board.fen(), item.final);
+    }
+    for (const plan of o.plans) {
+      const board = new Chess(o.fen);
+      for (const code of plan.moves) {
+        assert.ok(legalCodes(board).includes(code), `${o.id} : ${code}`);
+        board.move(code.slice(0, -1));
+      }
+    }
+    const game = newGame({ opening: o, bot: content.bots[0] });
+    assert.deepEqual([game.kind, game.color, game.startFen], ["opening", o.side, o.fen]);
+  }
+});
+
+test("ouvertures : révisions suivies par ligne, sans toucher aux leçons", () => {
+  const o = openings.find((x) => x.gambit);
+  const states = openingStates([o], content.mastery, [{ lesson: `op:${o.id}/1`, correct: 5, total: 5, ts: 0 }]);
+  assert.deepEqual([...states.values()].map((s) => s.mastered), [false, true, ...o.lines.slice(2).map(() => false), false]);
+});
+
+test("notation : chaque question a une seule bonne réponse, atteignable", () => {
+  const kinds = new Set();
+  for (const lesson of notation) {
+    for (const raw of lesson.items) {
+      kinds.add(raw.kind);
+      const item = toItem(raw);
+      for (const s of item.steps) {
+        if (s.choices) assert.equal(s.choices.filter((c) => c === s.expected).length, 1);
+        if (s.choices) assert.equal(new Set(s.choices).size, s.choices.length);
+        if (s.legal) assert.deepEqual([...s.legal].sort(), legalCodes(new Chess(s.fen)).sort());
+        if (s.legal) assert.ok(s.legal.includes(s.move));
+      }
+      assert.ok(item.explain && item.final, lesson.id);
+    }
+  }
+  assert.deepEqual([...kinds].sort(), ["name", "play", "quiz", "read", "square"]);
+});
+
+test("notation : l'explication suit le coup signe par signe", () => {
+  const after = (moves) => {
+    const board = new Chess();
+    moves.split(" ").forEach((m) => board.move(m));
+    return board.fen();
+  };
+  const two = after("e4 e6 d4 d5 Nc3 dxe4 Nxe4 c5 Nf3 cxd4 Nxd4 Nc6 Nb5 Qb6");
+  assert.equal(
+    explainMove(two, "b5d6"),
+    "C : le cavalier. b : celui de la colonne b. L'autre, en e4, pouvait aussi y aller. d6 : la case d'arrivée. « + » : échec.",
+  );
+  assert.equal(explainMove(after("e4 d5"), "e4d5"), "Pas de lettre de pièce : c'est le pion de la colonne e. x : prend en d5.");
+  assert.match(explainMove(after("e4 e6 e5 d5"), "e5d6"), /en passant\.$/);
+  assert.match(explainMove("6k1/5ppp/8/8/3R4/8/5PPP/3R2K1 w - - 0 1", "d1d2"), /^T : la tour\. 1 : celle de la rangée 1\./);
+  assert.match(explainMove("3r2k1/4P1pp/8/8/8/8/6PP/6K1 w - - 0 1", "e7d8q"), /=D : le pion devient une dame\. « \+ » : échec\.$/);
+  assert.match(explainMove(after("e4 e5 Nf3 Nc6 Bc4 Bc5"), "e1g1"), /^O-O : petit roque/);
+  assert.ok(nameChoices(two, "b5d6").includes("Ced6+"), "le coup jumeau doit être proposé");
+});
+
+test("notation : tirages variés et toujours jouables", () => {
+  const positions = json("../../app/data/puzzles.json").map((p) => p.fen);
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const items = drill("play", positions, 200, random);
+  assert.ok(items.every((x) => x.steps[0].legal.includes(x.steps[0].move)));
+  const precise = items.filter((x) => /Joue [CTDF]([a-h]|\d)x?[a-h]\d/.test(x.prompt)).length;
+  assert.ok(precise > 40 && precise < 160, String(precise));
+  for (const x of drill("name", positions, 100, random)) assert.ok(x.steps[0].choices.length >= 3 && x.steps[0].choices.includes(x.steps[0].expected));
+  const squares = drill("square", positions, 20, random);
+  assert.ok(squares.some((x) => x.flip) && squares.some((x) => !x.flip));
+});

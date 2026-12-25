@@ -56,7 +56,7 @@ s+=`<use class="pc" data-f="${f}" data-r="${r}" href="#${id}" x="${x*45}" y="${(
 for(const t of (extra.dots||[])){const [x,y]=sq(t[0],t[1]);s+=t[2]?`<circle cx="${x*45+22.5}" cy="${(7-y)*45+22.5}" r="20" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="5" pointer-events="none"/>`:`<circle cx="${x*45+22.5}" cy="${(7-y)*45+22.5}" r="7" fill="rgba(0,0,0,.25)" pointer-events="none"/>`}
 for(const a of (extra.arrows||[])){const [x1,y1]=sq(a[0],a[1]),[x2,y2]=sq(a[2],a[3]);s+=`<line x1="${x1*45+22.5}" y1="${(7-y1)*45+22.5}" x2="${x2*45+22.5}" y2="${(7-y2)*45+22.5}" stroke="${a[4]}" stroke-width="9" stroke-linecap="round" opacity=".85" marker-end="url(#ah-${a[5]})" pointer-events="none"/>`}
 for(let f=0;f<8;f++){const [x]=sq(f,0);s+=`<text x="${x*45+38}" y="${8*45-3}" font-size="10" fill="${(flip?f:f+1)%2?'#eeeed2':'#769656'}" pointer-events="none">${'abcdefgh'[f]}</text>`}
-for(let r=0;r<8;r++){const [,y]=sq(0,r);s+=`<text x="2" y="${(7-y)*45+11}" font-size="10" fill="${(flip?r+1:r)%2?'#eeeed2':'#769656'}" pointer-events="none">${r+1}</text>`}
+for(let r=0;r<8;r++){const [,y]=sq(0,r);s+=`<text x="2" y="${(7-y)*45+11}" font-size="10" fill="${(flip?r:r+1)%2?'#eeeed2':'#769656'}" pointer-events="none">${r+1}</text>`}
 return s}
 function squareAt(svg,ev){const pt=svg.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;const p=pt.matrixTransform(svg.getScreenCTM().inverse());const x=Math.floor(p.x/45),y=7-Math.floor(p.y/45);if(x<0||x>7||y<0||y>7)return null;return flip?[7-x,7-y]:[x,y]}
 """
