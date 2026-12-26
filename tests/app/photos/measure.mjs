@@ -25,7 +25,9 @@ for (const g of wanted) {
     const fen = boardAt(START, cases[g].moves.slice(0, done)).fen();
     const truth = boardAt(START, cases[g].moves.slice(0, moves)).fen().split(" ")[0];
     const placed = refineCorners(image, corners.map(([x, y]) => [x + finger(), y + finger()]), fromFen(fen).b).corners;
-    const { lines } = await findLines(new Photo(image, placed), fen);
+    const photo = new Photo(image, placed);
+    photo.read(fromFen(fen).b);
+    const { lines } = await findLines(photo, fen);
     const found = positions(lines).map(placement);
     const played = cases[g].moves.slice(done, moves).join();
     count.photos++;

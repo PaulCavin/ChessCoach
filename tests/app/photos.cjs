@@ -220,6 +220,24 @@ async function main() {
   assert.match(second.pgn, /FEN "r1b1kbnr\/pppp1Npp\/8\/8\/2BnP3\/8\/PPPP1PqP\/RNBQK2R w KQkq - 0 1"/);
   step("partie prise en cours de route");
 
+  await button("Le meilleur coup ici").tap();
+  await page.getByText(/Meilleur coup blanc :/).waitFor();
+  await shot("conseil");
+
+  // Photo trop éloignée de la précédente : la partie repart de là.
+  await page.evaluate(() => (location.hash = "#/photos"));
+  await page.locator("#opponent").fill("Léa");
+  await button("Commencer").tap();
+  await files(4);
+  await place(4);
+  await button("Lire la photo").tap();
+  await button("Repartir de cette photo").tap();
+  await page.getByText("Position de départ.").waitFor();
+  const last = (await rows("imported")).sort((a, b) => a.played - b.played).at(-1);
+  assert.deepEqual([last.opponent, last.photo.setup], ["Léa", true]);
+  assert.ok(page.url().endsWith(last.url));
+  step("photo trop éloignée : nouvelle partie à partir d'elle");
+
   assert.deepEqual(problems, []);
   assert.deepEqual(sent, [], "aucune photo ne doit être envoyée");
   await browser.close();

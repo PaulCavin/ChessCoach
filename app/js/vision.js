@@ -7,6 +7,7 @@
 const GRID = 9; // points par côté de case
 const STEP = 0.1; // pas en hauteur, en cases
 const TALLEST = 1.8;
+const SCALES = [1, 1.15, 1.3]; // des jeux ont des pièces plus hautes par rapport aux cases
 const HEIGHT = [0, 0.9, 1.1, 1.35, 1, 1.65, 1.8]; // par type : p n b r q k
 const BINS = [10, 7, 7, 3]; // clarté, deux axes de couleur, contraste local
 const CELLS = BINS[0] * BINS[1] * BINS[2] * BINS[3];
@@ -68,11 +69,12 @@ export function camera(corners, width, height) {
 /** Rayon approximatif d'une pièce à la hauteur h, en cases. */
 const radius = (type, h) => (h > HEIGHT[type] ? 0 : h < 0.18 ? 0.33 : type === 1 ? 0.16 : 0.19);
 
-let cached = { key: "" };
+let cached = new Map();
 /** Pour chaque point de l'échiquier, les cases dont une pièce pourrait le cacher, de la plus proche à la plus loin. */
-function occluders([cx, cy, cz]) {
-  const key = [cx, cy, cz].map((v) => v.toFixed(2)).join();
-  if (cached.key === key) return cached;
+function occluders([cx, cy, cz], scale) {
+  const key = [cx, cy, cz, scale].map((v) => v.toFixed(2)).join();
+  if (cached.has(key)) return cached.get(key);
+  if (cached.size > 5) cached = new Map();
   const n = 64 * GRID * GRID;
   const start = new Uint32Array(n + 1);
   const list = [];
@@ -83,14 +85,15 @@ function occluders([cx, cy, cz]) {
       const y = (s >> 3) + (Math.floor(k / GRID) + 0.5) / GRID;
       start[i] = list.length;
       let current = null;
-      for (let h = TALLEST; h > -0.01; h -= STEP) {
+      for (let level = TALLEST; level > -0.01; level -= STEP) {
+        const h = level * scale;
         const px = x + ((cx - x) * h) / cz;
         const py = y + ((cy - y) * h) / cz;
         if (px < 0 || px >= 8 || py < 0 || py >= 8) continue;
         const square = Math.floor(py) * 8 + Math.floor(px);
         const d = Math.hypot(px - Math.floor(px) - 0.5, py - Math.floor(py) - 0.5);
         let mask = 0;
-        for (let t = 1; t < 7; t++) if (d < radius(t, h)) mask |= 1 << t;
+        for (let t = 1; t < 7; t++) if (d < radius(t, level)) mask |= 1 << t;
         if (!mask) continue;
         if (current?.square === square) current.mask |= mask;
         else list.push((current = { square, mask }));
@@ -98,8 +101,9 @@ function occluders([cx, cy, cz]) {
     }
   }
   start[n] = list.length;
-  cached = { key, start, square: Uint8Array.from(list, (o) => o.square), mask: Uint8Array.from(list, (o) => o.mask) };
-  return cached;
+  const view = { start, square: Uint8Array.from(list, (o) => o.square), mask: Uint8Array.from(list, (o) => o.mask) };
+  cached.set(key, view);
+  return view;
 }
 
 // --- couleurs ---------------------------------------------------------------------------------------------------
@@ -185,8 +189,23 @@ function blur(h) {
 export class Photo {
   constructor(image, corners) {
     this.cell = sample(image, corners);
-    this.view = occluders(camera(corners, image.width, image.height));
+    const eye = camera(corners, image.width, image.height);
+    this.views = SCALES.map((scale) => occluders(eye, scale));
+    this.view = this.views[0];
     this.points = this.cell.length;
+  }
+
+  /** Hauteur des pièces qui explique le mieux la photo, si la position est à peu près `b`. */
+  fit(b) {
+    let best = -Infinity;
+    let chosen = this.view;
+    for (const view of this.views) {
+      this.view = view;
+      this.learn(b);
+      const score = this.score(b);
+      if (score > best) [best, chosen] = [score, view];
+    }
+    this.view = chosen;
   }
 
   learn(b) {
@@ -234,15 +253,17 @@ export class Photo {
   /** Position la plus ressemblante case par case, sans tenir compte des règles, en partant de `b`. */
   read(b) {
     let current = Uint8Array.from(b);
-    for (let round = 0; round < 3; round++) {
+    for (let round = 0; round < 4; round++) {
+      if (round) this.fit(current);
       this.learn(current);
       let best = this.score(current);
       const before = current.join();
       for (let pass = 0; pass < 2; pass++) {
         for (let s = 0; s < 64; s++) {
           const kept = current[s];
-          for (const piece of new Set([0, b[s], 1, 9])) {
-            if (piece === kept || (piece && kept && piece >> 3 === kept >> 3)) continue;
+          // Pion, fou ou dame : seule la hauteur compte ici, pour savoir ce que la pièce cache derrière elle.
+          for (const piece of new Set([0, b[s], 1, 3, 5, 9, 11, 13])) {
+            if (piece === kept) continue;
             const next = current.slice();
             next[s] = piece;
             const score = this.score(next);
@@ -252,7 +273,8 @@ export class Photo {
       }
       if (current.join() === before) break;
     }
-    return current;
+    // Type d'une pièce : celui de la dernière position si la couleur est la même ; sinon pion ou, plus haute, fou.
+    return current.map((piece, s) => (piece && b[s] && piece >> 3 === b[s] >> 3 ? b[s] : (piece & 7) === 5 ? piece - 2 : piece));
   }
 }
 

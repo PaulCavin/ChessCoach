@@ -782,5 +782,15 @@ l'échiquier à différents moments, pas une photo de la feuille de partie.
 Une seule position était proposée 69 fois, toujours la bonne. Les coups joués étaient parmi les suites trouvées 93 fois ;
 sinon, il faut jouer un coup à la main. Environ 3 secondes par photo sur un ordinateur, sans doute davantage sur un téléphone.
 
-**Reste à vérifier : de vraies photos.** Rien n'a encore été essayé sur un vrai jeu. Les cas à craindre sont les pièces
-blanches sur cases claires de même teinte, les reflets, les vues rasantes et les photos recadrées.
+**Quatre vraies photos** (partie de l'utilisateur, prises de côté, à la lumière du soir ; non versées au dépôt, qui est
+public). Coins posés à la main, puis chaque case comparée à une lecture à l'œil : 255 cases justes sur 256 pour vide,
+blanc ou noir. L'erreur vient d'un roi qui dépasse sur la case de derrière. Ce qui en a été tiré :
+- les pièces de ce jeu sont plus hautes que prévu : l'appli essaie maintenant trois hauteurs et garde la meilleure ;
+- les photos étaient espacées de 8 à 31 minutes. Entre les deux dernières, six demi-coups ont pu être proposés, avec
+  cinq positions à départager ; entre les autres, aucune suite n'a été trouvée. D'où **« Repartir de cette photo »**, qui
+  garde les coups déjà trouvés et ouvre une nouvelle partie, et **« Le meilleur coup ici »**, l'avis de Stockfish sur la
+  position ;
+- le type des pièces reste à vérifier par le joueur : la hauteur ne sépare que les pions du reste.
+
+**Limite.** Un seul jeu réel, quatre photos. À craindre encore : pièces blanches sur cases claires de même teinte,
+reflets, vues rasantes, photos recadrées.

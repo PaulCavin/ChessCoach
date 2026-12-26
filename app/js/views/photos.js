@@ -1,12 +1,12 @@
 // Reconstituer une partie jouée sur un vrai échiquier (D-024) : photos, coins, position lue, questions, suite.
-import { boardInput, lastHl, renderBoard, setFlip, squareAt } from "../../generated/board.js";
+import { boardInput, lastHl, renderBoard, setFlip, squareAt, uciSq } from "../../generated/board.js";
 import { engine } from "../app.js";
 import * as db from "../db.js";
 import { placement } from "../moves.js";
 import { boardAt, isPhotoGame, movesOf, newPhotoGame, savePhotoGame, squaresOf, START, startFrom } from "../photo-game.js";
 import { certain, findLines, following, linesTo, positions } from "../reconstruct.js";
 import { legalCodes } from "../session.js";
-import { $, BOARD, day, errorCard, esc, fr, on, plural, refresh, RESULT, top } from "../ui.js";
+import { $, BOARD, day, errorCard, esc, fr, on, pawns, plural, refresh, RESULT, top } from "../ui.js";
 import { Photo, refineCorners, validCorners } from "../vision.js";
 
 const SIZE = 1280; // plus grand côté de la photo analysée
@@ -23,7 +23,7 @@ export async function photos() {
   return {
     html: `${top("Partie en photos", "#/games")}
 <div class="card"><p>Photographie ton échiquier pendant la partie. L'appli retrouve les coups joués entre deux photos et te pose une question quand elle hésite.</p>
-<ul class="points plus"><li>Une photo tous les deux ou trois coups, et une à la fin.</li><li>L'échiquier entier, vu d'assez haut, sans main devant.</li><li>Les photos ne quittent pas ton téléphone et ne sont pas gardées.</li></ul></div>
+<ul class="points plus"><li>Une photo tous les deux ou trois coups : au-delà, trop de suites sont possibles.</li><li>L'échiquier entier, vu d'assez haut, sans main devant.</li><li>Les photos ne quittent pas ton téléphone et ne sont pas gardées.</li></ul></div>
 <div class="card"><b>Nouvelle partie</b>
 <label>Tu avais<select id="color"><option value="white">les blancs</option><option value="black">les noirs</option></select></label>
 <label>Ton adversaire (facultatif)<input id="opponent" autocomplete="off" maxlength="40"></label>
@@ -161,6 +161,7 @@ function session(initial, alive) {
 <div class="row">${queue.length ? '<button class="btn main" id="resume">Lire la photo suivante</button>' : over ? "" : `<label class="btn ${moves.length ? "" : "main"}" style="margin:0">${next}<input type="file" id="file" accept="image/*" multiple class="hide"></label>
 <label class="btn" style="margin:0">Appareil photo<input type="file" id="camera" accept="image/*" capture="environment" class="hide"></label>`}
 ${moves.length ? `<a class="btn ${queue.length ? "" : "main"}" href="#/games/${encodeURIComponent(game.url)}">Voir mes erreurs</a>` : ""}</div>
+${game.photo.setup || over ? "" : '<div class="row"><button class="btn" id="best">Le meilleur coup ici</button></div><div id="advice"></div>'}
 ${
   game.photo.setup
     ? ""
@@ -172,6 +173,7 @@ ${
       if (field) field.onchange = () => field.files.length && receive([...field.files]);
     }
     on("resume", nextPhoto);
+    on("best", () => attempt(advise));
     on("hand", () => byHand());
     on("undo", () =>
       attempt(async () => {
@@ -391,11 +393,41 @@ ${sure.length ? `<p class="muted">Coups retrouvés : ${esc(text(startFen, [...mo
     const before = squaresOf(fen());
     show({ b: seen, hl: doubtful(seen, [before]) });
     say(`<p><b>Je ne retrouve pas les coups jusqu'à cette photo.</b> Il s'en est peut-être joué trop. Voici ce que je lis ; en orange, ce qui a changé.</p>
-<div class="row"><button class="btn main" id="fix">Vérifier la position</button><button class="btn" id="hand">Jouer les coups manquants</button><button class="btn" id="corners">Replacer les coins</button><button class="btn" id="skip">Passer cette photo</button></div>`);
+<div class="row"><button class="btn main" id="fix">Vérifier la position</button><button class="btn" id="hand">Jouer les coups manquants</button><button class="btn" id="restart">Repartir de cette photo</button><button class="btn" id="corners">Replacer les coins</button><button class="btn" id="skip">Passer cette photo</button></div>
+<p class="muted">« Repartir de cette photo » garde les coups déjà trouvés et ouvre une nouvelle partie qui commence ici.</p>`);
+    on("restart", () => attempt(() => restart(seen)));
     on("fix", () => edit(seen));
     on("hand", () => byHand({ hint: "Joue les coups manquants, puis je relis ta photo.", end: "Relire la photo", then: read }));
     on("corners", () => frame());
     on("skip", nextPhoto);
+  }
+
+  /** Les coups d'avant sont perdus : la photo devient le début d'une nouvelle partie, contre le même adversaire. */
+  async function restart(seen) {
+    const next = newPhotoGame({ color: game.color, opponent: game.opponent, ongoing: true });
+    next.photo.corners = game.photo.corners;
+    await db.put("imported", next);
+    game = next;
+    ({ startFen, moves } = movesOf(game));
+    history.replaceState(null, "", `#/photos/${game.url}`);
+    edit(seen, { start: true });
+  }
+
+  /** Avis de Stockfish sur la position actuelle : qui est mieux, et le meilleur coup. */
+  async function advise() {
+    const box = $("#advice");
+    box.innerHTML = '<p class="muted">Stockfish regarde la position…</p>';
+    const board = boardAt(startFen, moves);
+    const result = await engine.evaluate(board.fen(), 14);
+    if (!alive() || !box.isConnected) return;
+    const white = (result.mate ?? result.cp) > 0;
+    const side = white === (game.color === "white") ? "Tu es mieux" : "Ton adversaire est mieux";
+    const verdict = result.mate !== null
+      ? `Mat en ${Math.abs(result.mate)} pour les ${white ? "blancs" : "noirs"}.`
+      : Math.abs(result.cp) < 50 ? "La position est à peu près égale." : `${side} : ${pawns(Math.abs(result.cp))} pions d'avance selon Stockfish.`;
+    const [from, to] = [result.best.slice(0, 2), result.best.slice(2, 4)].map(uciSq);
+    $("#bsq").innerHTML = renderBoard(board.fen(), { arrows: [[...from, ...to, "#3ca63c", "green"]] });
+    box.innerHTML = `<p><b>${verdict}</b> Meilleur coup ${board.turn() === "w" ? "blanc" : "noir"} : <b class="ok">${esc(fr(board.move(result.best).san))}</b>.</p>`;
   }
 
   /** Correction case par case : on choisit une pièce, puis on touche les cases. */
@@ -406,7 +438,7 @@ ${sure.length ? `<p class="muted">Coups retrouvés : ${esc(text(startFen, [...mo
     const paint = () => {
       show({ b: now });
       const key = (code) => `<button class="piece" data-piece="${code}" aria-pressed="${code === piece}" aria-label="${code ? `${NAMES[code & 7]} ${code >> 3 ? "noir" : "blanc"}${[4, 5].includes(code & 7) ? (code >> 3 ? "e" : "he") : ""}` : "Vider la case"}">${code ? `<svg viewBox="0 0 45 45"><use href="#${code >> 3 ? "b" : "w"}${" pnbrqk"[code & 7]}" width="45" height="45"/></svg>` : "✕"}</button>`;
-      say(`<p><b>${start ? "Position de départ." : "Corrige la position."}</b> Choisis une pièce, puis touche ses cases.${start ? " Je ne vois que les couleurs : vérifie le type des pièces." : ""}</p>
+      say(`<p><b>${start ? "Position de départ." : "Corrige la position."}</b> Choisis une pièce, puis touche ses cases.${start ? " Vérifie le type des pièces : je vois mal lequel c'est." : ""}</p>
 <div class="palette">${[6, 5, 4, 3, 2, 1, 0, 14, 13, 12, 11, 10, 9].map(key).join("")}</div>
 ${start ? '<label>C\'est aux<select id="turn"><option value="w">blancs de jouer</option><option value="b">noirs de jouer</option></select></label>' : ""}
 <div class="row"><button class="btn main" id="ok">Valider la position</button><button class="btn" id="corners">Replacer les coins</button></div><div id="err"></div>`);
