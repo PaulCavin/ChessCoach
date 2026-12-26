@@ -8,7 +8,7 @@ import pytest
 
 from chesscoach.app import build
 from chesscoach.app.puzzles import QUOTAS, select, theme_of
-from chesscoach.learn import notation
+from chesscoach.learn import notation, strategy
 from chesscoach.learn.openings import ALL, GAMBITS, OPENINGS
 from chesscoach.learn.openings_facts import FACTS, position
 from chesscoach.play.styles import STYLES, book
@@ -139,3 +139,24 @@ def test_reading_without_moving_offers_the_right_answer():
     assert seen["3. Fb5 a6 4. Fxc6"] == "un fou blanc"
     assert seen["5. Cxe5 Fxd1 6. Fxf7+ Re7"] == "un fou noir"
     assert all(len(set(i["choices"])) == 4 for i in items)
+
+
+def test_strategy_games_are_exact_and_measured():
+    facts = json.loads(strategy.FACTS.read_text(encoding="utf-8"))
+    for game in strategy.GAMES.values():
+        board = chess.Board()
+        for san in game.moves.split():
+            move = board.parse_san(san)
+            assert board.san(move) == san, f"{game.name} : {san}"
+            board.push(move)
+    used = set()
+    for lesson in strategy.LESSONS:
+        for item in lesson.items:
+            if isinstance(item, strategy.Guided):
+                assert set(item.guess) | set(item.notes) <= set(range(item.first, item.last + 1))
+                assert len({ply % 2 for ply in item.guess}) == 1, "l'élève joue un seul camp"
+                assert not set(item.guess) & set(item.notes)
+                used |= {(item.game, str(ply)) for ply in item.guess}
+    assert used == {(game, ply) for game, plies in facts.items() for ply in plies}, (
+        "relancer python -m chesscoach.learn.strategy"
+    )

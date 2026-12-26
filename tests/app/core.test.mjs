@@ -10,7 +10,7 @@ import { classify } from "../../app/js/classify.js";
 import { parseInfo } from "../../app/js/engine.js";
 import { review } from "../../app/js/fsrs.js";
 import { drill, explainMove, nameChoices, toItem } from "../../app/js/notation.js";
-import { lessonForTag, lessonStates, nextLesson, openingStates } from "../../app/js/path.js";
+import { courseStates, lessonForTag, lessonStates, nextInCourse, nextLesson, openingStates, strategyKey } from "../../app/js/path.js";
 import { estimate } from "../../app/js/rating.js";
 import { analyse, boardOf, legalCodes, newGame, opponentName, push, reply } from "../../app/js/session.js";
 import { dueTags, mistakesOf, nextPuzzle, tagStates } from "../../app/js/training.js";
@@ -20,6 +20,7 @@ const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
 const vectors = json("vectors.json");
 const content = json("../../app/generated/content.json");
 const { openings } = json("../../app/generated/openings.json");
+const strategy = json("../../app/generated/strategy.json");
 const notation = json("../../app/generated/notation.json");
 const DAY = 86400000;
 
@@ -319,4 +320,33 @@ test("notation : tirages variés et toujours jouables", () => {
   for (const x of drill("name", positions, 100, random)) assert.ok(x.steps[0].choices.length >= 3 && x.steps[0].choices.includes(x.steps[0].expected));
   const squares = drill("square", positions, 20, random);
   assert.ok(squares.some((x) => x.flip) && squares.some((x) => !x.flip));
+});
+
+test("stratégie : chaque coup demandé est jouable, et les coups « aussi bons » sont de vrais autres coups", () => {
+  for (const lesson of strategy) {
+    for (const item of lesson.items) {
+      const board = new Chess(item.steps[0].fen);
+      assert.ok(item.steps.some((s) => s.user), lesson.id);
+      for (const s of item.steps) {
+        assert.equal(board.fen(), s.fen);
+        if (s.user) {
+          assert.deepEqual([...s.legal].sort(), legalCodes(board).sort());
+          assert.equal(item.flip, board.turn() === "b", lesson.id);
+          for (const near of s.near || []) assert.ok(s.legal.includes(near) && near !== s.move);
+          if (item.guess) assert.ok(s.note, `${lesson.id} : un coup trouvé doit être expliqué`);
+        }
+        board.move(s.move.slice(0, -1));
+      }
+      assert.equal(board.fen(), item.final);
+    }
+  }
+});
+
+test("cours : une leçon due passe avant la suivante", () => {
+  const [a, b] = strategy;
+  const runs = [{ lesson: strategyKey(a.id), correct: 5, total: 5, ts: 0 }];
+  const states = courseStates([a, b], strategyKey, content.mastery, runs);
+  const { due } = states.get(strategyKey(a.id)).card;
+  assert.equal(nextInCourse(states, due - 1).lesson.short, b.id);
+  assert.equal(nextInCourse(states, due).lesson.short, a.id);
 });

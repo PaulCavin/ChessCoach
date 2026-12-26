@@ -147,7 +147,7 @@ async function main() {
   await go("#/", "Mon parcours");
   await page.getByText("Lire les coups").waitFor();
   await shot("22-parcours-notation");
-  await page.getByRole("link", { name: "Tout le cours" }).tap();
+  await page.getByRole("link", { name: "Tout le cours : Lire les coups" }).tap();
   await page.getByRole("heading", { name: "Lire les coups", level: 1 }).waitFor();
   await shot("23-notation");
   const answerItem = async (item, { wrong = false } = {}) => {
@@ -198,6 +198,43 @@ async function main() {
   await page.getByText("0 sur 10 du premier coup").waitFor();
   await page.getByText("par réponse").waitFor();
   step("cours de notation");
+
+  // --- cours de stratégie ---
+  const plans = await page.evaluate(async () => (await import("./js/app.js")).asset("generated/strategy.json"));
+  await go("#/strategy", "Stratégie avec Capablanca");
+  await shot("28-strategie");
+  for (const id of ["toutes-les-pieces", "menace", "pion-passe"]) {
+    const x = plans.find((l) => l.id === id);
+    await go(`#/strategy/${id}`, x.title);
+    if (id === "menace") await shot("29-lecon-strategie");
+    await page.locator("#start").tap();
+    for (const [n, item] of x.items.entries()) {
+      for (const [i, s] of item.steps.entries()) {
+        if (!s.user) {
+          if (s.note) await page.locator("#go").tap();
+          continue;
+        }
+        await page.locator("#show").waitFor();
+        if (s.near?.length && !item.tried) {
+          item.tried = true;
+          await tap(s.near[0].slice(0, -1));
+          await page.getByText("est aussi bon, selon Stockfish").waitFor();
+          await shot("30-aussi-bon");
+        }
+        if (id === "toutes-les-pieces" && n === 1) await shot("31-trouver-mieux");
+        await tap(s.move.slice(0, -1));
+        if (s.note) {
+          if (id === "menace" && i === 0) await shot("32-note");
+          await page.locator("#go").tap();
+        }
+      }
+      await page.locator("#next").tap();
+    }
+    const total = x.items.reduce((n, item) => n + (item.guess ? item.steps.filter((s) => s.user).length : 1), 0);
+    await page.getByText(`${total} sur ${total} du premier coup`).waitFor(); // « aussi bon » ne compte pas comme une faute
+    await page.getByText("Prochaine révision").waitFor();
+  }
+  step("cours de stratégie");
 
   // --- adversaire au répertoire inhabituel ---
   const style = content.styles.find((s) => s.id === "orang-outan");

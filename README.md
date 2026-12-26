@@ -74,6 +74,7 @@ Chess.com et bilans, le tout sur le téléphone et hors connexion. Ouvrez **http
 Ce qu'elle a en plus de la version Python (D-021) :
 
 - **Lire les coups** (D-022) : onze leçons de notation, de la case à une partie de Capablanca, et trois entraînements.
+- **Stratégie avec Capablanca** (D-023) : huit idées, montrées par cinq de ses parties, tirées de son livre de 1921.
 - **12 ouvertures et 11 gambits** : la ligne commentée, puis le milieu de partie (avantages, inconvénients, plans joués
   sur l'échiquier, chiffres), des exercices, et la suite à jouer contre le coach. Pour les gambits, un piège ou une
   erreur typique et la bonne défense.

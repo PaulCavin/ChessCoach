@@ -36,9 +36,17 @@ export function openingStates(openings, mastery, runs) {
 
 export const notationKey = (id) => `no:${id}`;
 
-/** Cours de notation (D-022), avec la même règle que les leçons. */
-export function notationStates(lessons, mastery, runs) {
-  return lessonStates({ lessons: lessons.map((x) => ({ ...x, id: notationKey(x.id), short: x.id })), mastery }, runs);
+export const strategyKey = (id) => `st:${id}`;
+
+/** Cours à part (notation D-022, stratégie D-023), avec la même règle que les leçons. */
+export function courseStates(lessons, key, mastery, runs) {
+  return lessonStates({ lessons: lessons.map((x) => ({ ...x, id: key(x.id), short: x.id })), mastery }, runs);
+}
+
+/** Leçon due, sinon la première à apprendre. */
+export function nextInCourse(states, now) {
+  const all = [...states.values()];
+  return all.find((s) => s.card && s.card.due <= now) || all.find((s) => !s.mastered) || null;
 }
 
 /** Révision due, puis étape du joueur, puis suite, puis étapes précédentes. */

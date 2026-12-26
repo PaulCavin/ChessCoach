@@ -20,7 +20,7 @@ from pathlib import Path
 import chess
 
 from chesscoach.engine.analysis import PositionEval, critical_moments, move_losses
-from chesscoach.learn import notation
+from chesscoach.learn import notation, strategy
 from chesscoach.learn.curriculum import LESSONS, SPARRINGS, STAGES
 from chesscoach.learn.model import Exercise
 from chesscoach.learn.openings import ALL, Line, Opening
@@ -300,6 +300,54 @@ def notation_course() -> list[dict]:
     ]
 
 
+def _guided(item: strategy.Guided, near: dict[str, list[str]]) -> dict:
+    """Morceau de partie : l'élève trouve les coups annoncés, le reste défile."""
+    board, steps = strategy.before(item.game, item.first), []
+    white = next(iter(item.guess)) % 2 == 1
+    sans = strategy.GAMES[item.game].moves.split()
+    for ply in range(item.first, item.last + 1):
+        move = board.parse_san(sans[ply - 1])
+        step = {"fen": board.fen(), "move": _code(board, move), "san": board.san(move), "user": ply in item.guess}
+        if step["user"]:
+            legal = legal_moves(board)
+            step |= {"legal": legal, "accept": [], "near": [c for c in legal if c[:-1] in near[str(ply)]]}
+        note = item.guess.get(ply) or item.notes.get(ply)
+        if note:
+            step["note"] = f"{board.fullmove_number}{'.' if board.turn else '…'} {french(step['san'])} : {note}"
+        steps.append(step)
+        board.push(move)
+    return {
+        "guess": True,
+        "title": item.title,
+        "prompt": "Quel coup joue Capablanca ?",
+        "explain": item.end,
+        "line": strategy.GAMES[item.game].name,
+        "steps": steps,
+        "final": board.fen(),
+        "flip": not white,
+    }
+
+
+def strategy_course() -> list[dict]:
+    near = json.loads(strategy.FACTS.read_text(encoding="utf-8"))
+    return [
+        {
+            "id": x.id,
+            "title": x.title,
+            "idea": list(x.idea),
+            "habit": x.habit,
+            "source": strategy.SOURCE,
+            "items": [
+                _guided(item, near[item.game])
+                if isinstance(item, strategy.Guided)
+                else exercise_payload(strategy.exercise(item))
+                for item in x.items
+            ],
+        }
+        for x in strategy.LESSONS
+    ]
+
+
 def board_module() -> str:
     """L'échiquier de la version Termux, tel quel, en module JavaScript."""
     input_js = "\n".join(line for line in INPUT_JS.splitlines() if not line.startswith("const post="))
@@ -435,6 +483,7 @@ def outputs() -> dict[Path, str]:
     return {
         ROOT / "app" / "generated" / "content.json": dump(content()),
         ROOT / "app" / "generated" / "openings.json": dump(openings()),
+        ROOT / "app" / "generated" / "strategy.json": dump(strategy_course()),
         ROOT / "app" / "generated" / "notation.json": dump(notation_course()),
         ROOT / "app" / "generated" / "board.js": board_module(),
         ROOT / "tests" / "app" / "vectors.json": dump(vectors()),

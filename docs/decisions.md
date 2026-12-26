@@ -722,3 +722,25 @@ pas protégés ; les commentaires le sont.
 Ce tableau est une lecture des règles, pas un avis juridique. Les prorogations de guerre françaises ne s'ajoutent en
 principe pas aux 70 ans (Cour de cassation, 27 février 2007), sauf pour les auteurs « morts pour la France ».
 Les commentaires du cours sont écrits pour ChessCoach ; seuls les coups viennent du livre.
+
+---
+
+## D-023 — Cours de stratégie d'après Capablanca (2026-12-26, demande de l'utilisateur)
+
+**Demande.** Un cours de stratégie tiré de *Chess Fundamentals* (1921), dont les droits sont vérifiés en D-022.
+
+**Choix.**
+- **Une idée par leçon, une partie pour la montrer** (`learn/strategy.py`) : pièce forte, pièce enfermée, attaque avec
+  toutes les pièces, initiative, menace, matériel rendu, pion passé, finale. Huit leçons, cinq parties.
+- **Le livre donne les idées et les parties, pas les phrases.** Les textes sont écrits pour ChessCoach. Les exemples 52 à
+  54 sont complets dans le livre ; pour les exemples 50 (Molina, 1911) et 51 (Bernstein, 1914), il n'imprime que la fin,
+  et le début vient de la partie complète, recoupée avec une autre source.
+- **Capablanca n'est pas l'oracle, Stockfish l'est.** `python -m chesscoach.learn.strategy` refuse un coup à deviner qui
+  perd plus de 45 centipions et un exercice dont le deuxième coup est à moins de 50. Le cours dit quand Stockfish n'est
+  pas d'accord : le sacrifice en h7 contre Molina est jugé équilibré, et 19. exf5 y est remplacé par 19. Tad1.
+- **Un autre bon coup n'est pas une faute.** À un moment de partie, un coup à moins de 35 centipions du meilleur est
+  annoncé « aussi bon » et ne compte pas comme une erreur (`strategy_facts.json`).
+- Écartés : l'exemple 55, où le livre critique des coups que Stockfish trouve à peine moins bons, et les
+  positions où plusieurs réponses se valent.
+- Appli autonome seulement ; passages dans `runs` sous `st:…`. Sur l'accueil, le cours de notation passe devant sous
+  1000 Elo estimé, celui de stratégie au-dessus.

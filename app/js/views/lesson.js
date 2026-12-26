@@ -74,6 +74,48 @@ ${drills.length ? drillCard : ""}<p class="muted">Pour aller plus loin en vidéo
   };
 }
 
+export const seconds = (s) => `${s.toFixed(1).replace(".", ",")} s`;
+
+/**
+ * Écran d'un cours : introduction, exercices, résultat enregistré sous `key`. `timed` : temps moyen par réponse.
+ * `items()` est relu à chaque passage, pour les tirages au hasard.
+ */
+export function courseScreen({ title, back, intro, button, items, key, mastery, timed }) {
+  return {
+    html: `${top(title, back)}
+<div id="intro"><div class="card">${intro}<div class="row"><button class="btn main" id="start">${button}</button></div></div></div>
+<div id="work" hidden>${RUNNER}</div>
+<div id="end" class="card" hidden><div class="big" id="score"></div><p id="verdict"></p><p class="muted" id="saved"></p>
+<div class="row"><a class="btn main" href="${back}">Retour au cours</a><button class="btn" id="again">Refaire</button></div></div>`,
+    ready(alive) {
+      const begin = () => {
+        $("#intro").hidden = $("#end").hidden = true;
+        $("#work").hidden = false;
+        // Un nouvel échiquier à chaque passage : les écouteurs du passage précédent partent avec l'ancien.
+        $("#work").innerHTML = RUNNER;
+        let spent = 0;
+        let since = Date.now();
+        const clocked = items().map((x) => ({ ...x, seen: () => (spent += Date.now() - since), begin: () => (since = Date.now()) }));
+        runItems({
+          items: clocked,
+          alive,
+          finish: async (correct, total) => {
+            $("#work").hidden = true;
+            $("#end").hidden = false;
+            const each = timed ? spent / 1000 / total : null;
+            $("#score").textContent = `${correct} sur ${total} du premier coup`;
+            $("#verdict").textContent = `${timed ? `${seconds(each)} par réponse. ` : ""}${correct / total >= mastery ? "C'est acquis." : "À reprendre bientôt."}`;
+            const saved = await record(key, correct, total, mastery, timed ? { seconds: each } : {});
+            if (alive()) $("#saved").textContent = saved;
+          },
+        });
+      };
+      on("start", begin);
+      on("again", begin);
+    },
+  };
+}
+
 /**
  * Déroule des exercices (`steps` avec une solution) ou des lignes à deviner (`guess`) dans le bloc RUNNER.
  * `show` : la ligne défile avec ses commentaires, sans question. `finish(correct, total)` est appelé à la fin.
@@ -159,6 +201,10 @@ export function runItems({ items, show = false, last = "Terminer", finish: finis
   function answer(code) {
     const s = now();
     input.clear();
+    if (s.near?.includes(code)) {
+      message = `${fr(sanOf(s.fen, code))} est aussi bon, selon Stockfish. Capablanca a choisi un autre coup : lequel ?`;
+      return paint();
+    }
     if (code !== s.move && !s.accept.includes(code)) {
       missed = true;
       message = `${fr(sanOf(s.fen, code))} : ce n'est pas ${item().asked || (isGame() ? "le coup attendu" : "la solution")}. Regarde encore.`;

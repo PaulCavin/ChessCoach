@@ -1,14 +1,14 @@
 // Accueil : Elo estimé, quoi faire aujourd'hui, les cinq étapes.
 import { asset, chesscomElo, content, currentEstimate, openingsData, states } from "../app.js";
 import * as db from "../db.js";
-import { nextLesson, notationStates, openingStates, stageFor } from "../path.js";
+import { courseStates, nextInCourse, nextLesson, notationKey, openingStates, stageFor, strategyKey } from "../path.js";
 import { estimateText } from "../rating.js";
 import { dueTags, tagStates } from "../training.js";
 import { esc, refresh, top } from "../ui.js";
 
 export async function hub() {
   if ((await db.setting("startElo")) === null) return onboarding();
-  const [data, est, progress, chesscom, games, mistakes, reviews, runs, book, letters] = await Promise.all([
+  const [data, est, progress, chesscom, games, mistakes, reviews, runs, book, letters, plans] = await Promise.all([
     content(),
     currentEstimate(),
     states(),
@@ -19,6 +19,7 @@ export async function hub() {
     db.all("runs"),
     openingsData(),
     asset("generated/notation.json"),
+    asset("generated/strategy.json"),
   ]);
   const now = Date.now();
   const here = stageFor(data, est.elo);
@@ -35,12 +36,16 @@ export async function hub() {
   const opening = stale
     ? `<div class="row"><a class="btn" href="#/openings/${stale.lesson.opening.id}">${esc(stale.lesson.opening.name)}</a><span class="muted">ouverture à revoir</span></div>`
     : "";
-  const reading = [...notationStates(letters, data.mastery, runs).values()];
-  const learned = reading.filter((s) => s.mastered).length;
-  // Une leçon commencée ou due d'abord ; au-dessus de 1200, le cours reste accessible sans être poussé.
-  const next = reading.find((s) => s.card && s.card.due <= now) || (est.elo < 1200 && reading.find((s) => !s.mastered));
-  const course = `<div class="card"><b>Lire les coups</b> <span class="muted">${learned}/${reading.length}</span><p class="muted">Fa7, Cbd6, exd8=D+ : la notation, de la case au livre.</p>
-<div class="row">${next ? `<a class="btn main" href="#/notation/${next.lesson.short}">${esc(next.lesson.title)}</a>` : ""}<a class="btn" href="#/notation">Tout le cours</a></div></div>`;
+  // Le cours qui correspond au niveau est mis en avant ; l'autre reste à portée.
+  const course = (title, text, path, key, lessons, main) => {
+    const all = courseStates(lessons, key, data.mastery, runs);
+    const next = nextInCourse(all, now);
+    const learned = [...all.values()].filter((s) => s.mastered).length;
+    return `<div class="card"><b>${title}</b> <span class="muted">${learned}/${lessons.length}</span><p class="muted">${text}</p>
+<div class="row">${next ? `<a class="btn${main ? " main" : ""}" href="#/${path}/${next.lesson.short}">${esc(next.lesson.title)}</a>` : ""}<a class="btn" href="#/${path}" aria-label="Tout le cours : ${title}">Tout le cours</a></div></div>`;
+  };
+  const reading = course("Lire les coups", "Fa7, Cbd6, exd8=D+ : la notation, de la case au livre.", "notation", notationKey, letters, est.elo < 1000);
+  const planning = course("Stratégie avec Capablanca", "Que faire quand il n'y a rien à prendre ?", "strategy", strategyKey, plans, est.elo >= 1000);
   const play = open
     ? `<a class="btn" href="#/play/${open.id}">Reprendre la partie en cours</a>`
     : `<a class="btn" href="#/play">Jouer une partie qui compte pour l'Elo</a>`;
@@ -49,7 +54,7 @@ export async function hub() {
 <div class="card"><div class="muted">Elo estimé par le jeu</div><div class="elo">${est.elo}</div>
 <p class="muted">${estimateText(est)}${chesscom ? ` Dernière cote Chess.com importée : ${chesscom}.` : ""} <a href="#/about">Comment c'est calculé</a></p></div>
 <div class="card"><b>Aujourd'hui</b>${lesson}${opening}${review}<div class="row">${play}</div></div>
-${course}
+${est.elo < 1000 ? reading + planning : planning + reading}
 ${data.stages.map((s) => stageCard(data, progress, s, s === here)).join("")}`,
   };
 }
