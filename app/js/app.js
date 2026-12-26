@@ -70,9 +70,12 @@ async function compute(store, key, onProgress) {
   const played = store === "games" ? row : { ...parsePgn(row.pgn), color: row.color };
   const result = await analyse(played, engine, onProgress);
   const label = store === "games" ? `contre ${opponentName(row, await content())}` : `contre ${row.opponent}`;
+  // Une partie reconstituée peut avoir reçu sa suite pendant l'analyse : on recommence avec les nouveaux coups.
+  const latest = await db.get(store, key);
+  if (latest.pgn !== row.pgn) return compute(store, key, onProgress);
   const ts = store === "games" ? row.finished : row.played;
   // Les positions d'abord : si l'appli est fermée entre les deux écritures, le bilan est simplement refait.
   await db.putAll("mistakes", mistakesOf(`${store}:${key}`, label, result, ts));
-  await db.put(store, { ...row, report: result });
+  await db.put(store, { ...latest, report: result });
   return result;
 }

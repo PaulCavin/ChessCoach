@@ -106,6 +106,7 @@ export async function analyse(game, engine, onProgress = () => {}) {
   const moments = criticalMoments(losses, game.color).map((m) => {
     const { fen, number, uci, san } = steps[m.ply - 1];
     const best = evals[m.ply - 1].best;
+    const reply = evals[m.ply].best; // ce que l'adversaire pouvait en tirer
     return {
       ply: m.ply,
       number,
@@ -114,6 +115,8 @@ export async function analyse(game, engine, onProgress = () => {}) {
       played: uci,
       best,
       bestSan: best && new Chess(fen).move(best).san,
+      reply,
+      replySan: reply && new Chess(fens[m.ply]).move(reply).san,
       before: m.before,
       after: m.after,
       severity: severity(m.loss),

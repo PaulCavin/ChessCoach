@@ -744,3 +744,43 @@ Les commentaires du cours sont écrits pour ChessCoach ; seuls les coups viennen
   positions où plusieurs réponses se valent.
 - Appli autonome seulement ; passages dans `runs` sous `st:…`. Sur l'accueil, le cours de notation passe devant sous
   1000 Elo estimé, celui de stratégie au-dessus.
+
+---
+
+## D-024 — Parties réelles reconstituées à partir de photos (2026-12-26, demande de l'utilisateur)
+
+**Demande.** Envoyer des photos d'une partie jouée sur un vrai échiquier : l'appli reconstitue la partie, pose des
+questions quand elle doute, explique les erreurs, et accepte la suite plus tard. Lecture retenue : des photos de
+l'échiquier à différents moments, pas une photo de la feuille de partie.
+
+**Options.**
+1. Envoyer les photos à un modèle de vision en ligne — écarté par défaut : clé d'API, coût, réseau, et les photos
+   quitteraient le téléphone (contraire à D-020). Reste possible, si l'utilisateur le demande.
+2. Un modèle entraîné à reconnaître les pièces, dans l'appli — écarté : sur les vraies photos de ChessReD, le meilleur
+   modèle publié par ses auteurs ne lit que 15 % des échiquiers sans faute (arXiv 2310.04086).
+3. **Comparer les positions possibles à la photo** — retenue. Les règles du jeu connaissent déjà les pièces ; la photo
+   n'a qu'à départager quelques positions.
+
+**Choix.**
+- `app/js/vision.js` : le joueur pose quatre points sur les coins du damier, l'appli les recale sur les lignes. Ils
+  donnent la place de l'appareil, donc ce que chaque pièce cache. Les couleurs du jeu (cases, pièces blanches et noires)
+  sont apprises **sur chaque photo**, d'après la dernière position connue. Aucun modèle, aucun fichier à télécharger.
+- `app/js/reconstruct.js` : recherche en faisceau parmi les coups légaux, 16 demi-coups au plus. À ressemblance égale, la
+  suite la plus courte. `app/js/moves.js` génère les coups assez vite pour cela ; les tests le comparent à chess.js.
+- **Rien n'est ajouté sans l'accord du joueur** : il confirme la position lue à côté de sa photo, choisit entre les
+  positions possibles ou corrige une case. Si plusieurs ordres de coups mènent à cette position, l'appli demande lequel a
+  été joué. « Je ne sais plus » garde l'ordre que Stockfish trouve le plus logique ; ces coups sont signalés au bilan.
+- **La suite plus tard** : la partie est enregistrée après chaque photo, les photos ne le sont jamais. Quand des coups
+  s'ajoutent, l'ancien bilan et ses exercices sont refaits.
+- **Partie déjà avancée** : la première photo donne une position de départ, dont le joueur corrige le type des pièces.
+- Le bilan de toutes les parties montre aussi la meilleure réponse au coup raté et la question à se poser (`habit` de la
+  leçon liée). Toujours aucun LLM : ce sont des calculs et des textes du cours.
+- Ces parties vont dans `imported`, sous `photo:…`, avec un champ `photo`. Aucun format existant ne change.
+
+**Mesure, sur images de synthèse** (`tests/app/photos/`, 12 parties entre programmes, 4 jeux, 96 photos espacées de 2 à
+6 demi-coups, vues de 40 à 83 degrés, coins posés à 12 pixels près) : bonne position en premier 92 fois, proposée 96 fois.
+Une seule position était proposée 69 fois, toujours la bonne. Les coups joués étaient parmi les suites trouvées 93 fois ;
+sinon, il faut jouer un coup à la main. Environ 3 secondes par photo sur un ordinateur, sans doute davantage sur un téléphone.
+
+**Reste à vérifier : de vraies photos.** Rien n'a encore été essayé sur un vrai jeu. Les cas à craindre sont les pièces
+blanches sur cases claires de même teinte, les reflets, les vues rasantes et les photos recadrées.

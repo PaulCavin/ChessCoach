@@ -1,0 +1,99 @@
+// Retrouver les coups joués entre deux photos (D-024). Les règles du jeu font l'essentiel : parmi les suites de coups
+// légaux, on garde celles dont la position finale ressemble à la photo. S'il en reste plusieurs, c'est au joueur de dire.
+import { fromFen, legal, uciOfMove } from "./moves.js";
+
+export const MAX_PLIES = 16;
+const BEAM = 260;
+const PATIENCE = 4; // demi-coups sans progrès avant d'arrêter
+const PER_MOVE = 0.25; // à ressemblance égale, la suite la plus courte
+const DOUBT = 0.4; // écart de ressemblance (en cases) sous lequel deux positions restent possibles
+const MAX_LINES = 200; // par position finale
+
+const pause = () => new Promise((resolve) => setTimeout(resolve));
+const keyOf = (p) => `${String.fromCharCode(...p.b)}${p.castle},${p.ep}`;
+
+/** Suites de coups de `fen` jusqu'à la photo : {lines: [{moves, score, b}]}, la plus ressemblante d'abord. */
+export async function findLines(photo, fen, { alive = () => true, onProgress = () => {} } = {}) {
+  const root = { p: fromFen(fen), parents: [], depth: 0 };
+  let ends = [];
+  // Deux passages : les couleurs apprises sur la position d'avant, puis sur la meilleure trouvée.
+  let model = root.p.b;
+  for (let pass = 0; pass < 2; pass++) {
+    photo.learn(model);
+    root.score = photo.score(root.p.b);
+    let layer = [root];
+    let best = root;
+    let since = 0;
+    ends = [root];
+    for (let depth = 1; depth <= MAX_PLIES && since < PATIENCE && !(photo.known && best.score > -PER_MOVE * MAX_PLIES); depth++) {
+      const seen = new Map();
+      for (const [i, node] of layer.entries()) {
+        for (const m of legal(node.p)) {
+          const key = keyOf(m.next);
+          const known = seen.get(key);
+          const link = { node, uci: uciOfMove(m) };
+          if (known) known.parents.push(link);
+          else seen.set(key, { p: m.next, parents: [link], depth, score: photo.score(m.next.b) - PER_MOVE * depth });
+        }
+        if (i % 12 === 11) {
+          await pause();
+          if (!alive()) return null;
+        }
+      }
+      layer = [...seen.values()].sort((a, b) => b.score - a.score).slice(0, BEAM);
+      if (!layer.length) break;
+      if (layer[0].score > best.score) [best, since] = [layer[0], 0];
+      else since++;
+      ends.push(...layer.filter((n) => n.score > best.score - DOUBT));
+      onProgress(pass, depth);
+    }
+    // Une même position obtenue en plus de coups n'est qu'un détour ; `b` seul est visible sur la photo.
+    const seen = new Set();
+    const shortest = new Map();
+    for (const n of ends) shortest.set(n.p.b.join(), Math.min(n.depth, shortest.get(n.p.b.join()) ?? 99));
+    ends = ends.filter((n) => n.score > best.score - DOUBT && n.depth === shortest.get(n.p.b.join()) && !seen.has(n) && seen.add(n));
+    ends.sort((a, b) => b.score - a.score);
+    if (photo.known || model.join() === best.p.b.join()) break;
+    model = best.p.b;
+  }
+  const lines = [];
+  for (const end of ends) {
+    const room = lines.length + MAX_LINES;
+    const walk = (node, tail) => {
+      if (lines.length >= room) return;
+      if (!node.parents.length) lines.push({ moves: tail, score: end.score, b: end.p.b });
+      for (const { node: up, uci } of node.parents) walk(up, [uci, ...tail]);
+    };
+    walk(end, []);
+  }
+  return { lines };
+}
+
+/** Avance tant qu'il n'y a pas de doute : les coups sûrs, puis les coups possibles ensuite s'il reste un choix. */
+export function certain(lines) {
+  const moves = [];
+  for (;;) {
+    const next = [...new Set(lines.map((l) => l.moves[moves.length]))].filter(Boolean);
+    if (next.length !== 1) return { moves, options: next };
+    moves.push(next[0]);
+  }
+}
+
+/** Suites encore possibles une fois ces premiers coups connus. */
+export const following = (lines, moves) => lines.filter((l) => moves.every((m, i) => l.moves[i] === m));
+
+/** Positions finales différentes, la plus ressemblante d'abord. */
+export const positions = (lines) => [...new Map(lines.map((l) => [l.b.join(), l.b])).values()];
+
+/** Remplace la photo quand le joueur a confirmé ou corrigé la position : seules les cases différentes comptent. */
+export const exactly = (target) => ({
+  known: true,
+  learn() {},
+  score: (b) => -2 * b.reduce((n, piece, s) => n + (piece !== target[s]), 0),
+});
+
+/** Suites de coups de `fen` à cette position précise, ou aucune. */
+export async function linesTo(target, fen, options) {
+  const found = await findLines(exactly(target), fen, options);
+  return found && found.lines.filter((l) => l.b.join() === target.join());
+}

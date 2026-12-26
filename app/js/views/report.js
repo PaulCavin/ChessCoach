@@ -5,7 +5,7 @@ import { lessonForTag } from "../path.js";
 import { $, errorCard, esc, fr, on, pawns, plural } from "../ui.js";
 
 /** Affiche l'analyse dans `box`, avec les flèches sur l'échiquier de la page. */
-export async function showReport(box, { store, key, data, elo, alive }) {
+export async function showReport(box, { store, key, data, elo, alive, doubts = [] }) {
   box.innerHTML = '<p class="muted" id="wait">Analyse de tes coups…</p><div class="bar"><i id="done" style="width:0"></i></div>';
   let result;
   try {
@@ -16,7 +16,7 @@ export async function showReport(box, { store, key, data, elo, alive }) {
   } catch (error) {
     if (!alive()) return;
     box.innerHTML = errorCard(`Analyse impossible : ${error.message}`, true);
-    on("retry", () => showReport(box, { store, key, data, elo, alive }));
+    on("retry", () => showReport(box, { store, key, data, elo, alive, doubts }));
     return;
   }
   if (!alive()) return;
@@ -32,7 +32,8 @@ export async function showReport(box, { store, key, data, elo, alive }) {
     arrows(m);
     box.innerHTML = `${count}<p><b>Moment ${n + 1} sur ${moments.length}, coup ${m.number}</b><br>Tu as joué <b class="no">${esc(fr(m.san))}</b>${m.bestSan ? `, Stockfish préfère <b class="ok">${esc(fr(m.bestSan))}</b>` : ""}.
 <span class="muted">${pawns(m.before)} → ${pawns(m.after)}</span></p>
-<p>${esc(data.tagLabels[m.tag])}${lesson ? ` : <a href="#/lesson/${lesson.id}">revoir « ${esc(lesson.title)} »</a>` : ""}</p>
+<p>${esc(data.tagLabels[m.tag])}${lesson ? ` : <a href="#/lesson/${lesson.id}">revoir « ${esc(lesson.title)} »</a>` : ""}${m.replySan ? `<br>Après ton coup, la meilleure réponse est <b>${esc(fr(m.replySan))}</b> : regarde ce qu'elle attaque ou prend.` : ""}</p>
+${lesson?.habit ? `<p><b>Conseil.</b> Avant de jouer, demande-toi : « ${esc(lesson.habit)} »</p>` : ""}${doubts.includes(m.ply) ? '<p class="muted">Tu n\'étais pas sûr de ce coup : vérifie qu\'il a bien été joué.</p>' : ""}
 <div class="row"><button class="btn" id="prev" ${n ? "" : "disabled"}>Précédent</button><button class="btn" id="nxt" ${n + 1 < moments.length ? "" : "disabled"}>Suivant</button></div>
 <p class="muted">Ces positions reviendront dans <a href="#/train/mistakes">Rejouer mes erreurs</a>.</p>`;
     on("prev", () => go(n - 1));
