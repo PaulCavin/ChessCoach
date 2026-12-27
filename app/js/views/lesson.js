@@ -4,7 +4,10 @@ import { content } from "../app.js";
 import * as db from "../db.js";
 import { lessonStates } from "../path.js";
 import { newGame } from "../session.js";
-import { $, BOARD, day, esc, fr, on, plural, top } from "../ui.js";
+import { $, BOARD, day, esc, evalText, fr, on, plural, top } from "../ui.js";
+
+const GREEN = "#3ca63c";
+const BLUE = "#7fb3e5";
 
 export const RUNNER = `<div class="muted" id="count"></div><div class="bar"><i id="bar"></i></div>${BOARD}
 <div class="card panel" id="panel" aria-live="polite"></div>`;
@@ -116,6 +119,20 @@ export function courseScreen({ title, back, intro, button, items, key, mastery, 
   };
 }
 
+const differs = (c) => c.played.move !== c.best.move;
+
+/** Le coup de Capablanca à côté de celui de Stockfish (D-023). */
+function compareTable(list) {
+  const row = (who, color, m) =>
+    `<tr><td>${color ? `<span class="dot" style="background:${color}"></span>` : ""}${who}</td><td><b>${esc(m.san)}</b></td><td>${evalText(m.cp)}</td></tr>`;
+  const rows = list.map((c) =>
+    differs(c)
+      ? row("Capablanca", BLUE, c.played) + row("Stockfish", GREEN, c.best)
+      : row("Capablanca et Stockfish", "", c.played),
+  );
+  return `<table class="compare"><tbody>${rows.join("")}</tbody></table>`;
+}
+
 /**
  * Déroule des exercices (`steps` avec une solution) ou des lignes à deviner (`guess`) dans le bloc RUNNER.
  * `show` : la ligne défile avec ses commentaires, sans question. `finish(correct, total)` est appelé à la fin.
@@ -141,10 +158,22 @@ export function runItems({ items, show = false, last = "Terminer", finish: finis
     if (at) choose("abcdefgh"[at[0]] + (at[1] + 1), now().square);
   });
 
+  /** Comparaisons à montrer maintenant : après un coup de Capablanca, ou à la fin d'un exercice tiré d'une partie. */
+  const compared = () =>
+    phase === "done" ? item().compare || [] : phase === "note" && item().steps[step - 1].compare ? [item().steps[step - 1].compare] : [];
+
   function draw() {
+    const shown = compared();
+    if (shown.length === 1 && differs(shown[0])) {
+      // Deux coups différents : on revient à la position d'avant, avec une flèche pour chacun.
+      const { fen, played, best } = shown[0];
+      const arrow = (m, color, name) => [...uciSq(m.move.slice(0, 2)), ...uciSq(m.move.slice(2, 4)), color, name];
+      $("#bsq").innerHTML = renderBoard(fen, { arrows: [arrow(played, BLUE, "blue"), arrow(best, GREEN, "green")] });
+      return;
+    }
     const extra = input.extra();
     const { arrow } = phase === "ask" ? now() : {};
-    if (arrow) extra.arrows = [[...uciSq(arrow.slice(0, 2)), ...uciSq(arrow.slice(2, 4)), "#3ca63c", "green"]];
+    if (arrow) extra.arrows = [[...uciSq(arrow.slice(0, 2)), ...uciSq(arrow.slice(2, 4)), GREEN, "green"]];
     if (phase === "done" && item().mark) extra.hl.push([...uciSq(item().mark), "#f6f669"]);
     svg.classList.toggle("blind", Boolean(item().blind) && phase === "ask");
     const last = variant || item().steps[step - 1]?.move;
@@ -239,6 +268,7 @@ export function runItems({ items, show = false, last = "Terminer", finish: finis
     const done = phase === "done";
     $("#count").textContent = isGame() ? it.title || "" : `Exercice ${k + 1} sur ${items.length}`;
     $("#bar").style.width = `${100 * (isGame() ? step / it.steps.length : (k + (done ? 1 : 0)) / items.length)}%`;
+    const table = compared().length ? compareTable(compared()) : "";
     let html = '<p class="muted">…</p>';
     if (phase === "ask") {
       const { fen, label, choices } = now();
@@ -246,11 +276,11 @@ export function runItems({ items, show = false, last = "Terminer", finish: finis
       html = `<div class="big">${esc(label ? `Joue ${label}` : it.prompt)}</div><p class="muted">${esc(it.sub ?? turn)}</p>
 ${message ? `<p class="no">${esc(message)}</p>` : ""}${choices ? `<div class="stack${choices.every((c) => c.length < 9) ? " two" : ""}">${choices.map((c, i) => `<button class="btn" data-choice="${i}">${esc(c)}</button>`).join("")}</div>` : ""}<div class="row"><button class="btn" id="show">${now().legal ? "Montrer le coup" : "Montrer la réponse"}</button></div>`;
     } else if (phase === "note") {
-      html = `<p>${esc(message)}</p><div class="row"><button class="btn main" id="go">Continuer</button></div>`;
+      html = `<p>${esc(message)}</p>${table}<div class="row"><button class="btn main" id="go">Continuer</button></div>`;
     } else if (done) {
       const good = results.at(-1);
       const verdict = `<div class="big ${good ? "ok" : "no"}">${good ? "Trouvé du premier coup" : "À retenir"}</div>`;
-      html = `${isGame() ? "" : verdict}<p>${esc(it.explain)}</p>${it.line ? `<p class="muted">${esc(it.line)}</p>` : ""}
+      html = `${isGame() ? "" : verdict}<p>${esc(it.explain)}</p>${table}${it.line ? `<p class="muted">${esc(it.line)}</p>` : ""}
 <div class="row"><button class="btn main" id="next">${k + 1 < items.length ? "Exercice suivant" : last}</button></div>`;
     }
     $("#panel").innerHTML = html;

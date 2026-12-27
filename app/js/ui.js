@@ -18,6 +18,9 @@ export function on(id, handler) {
 /** Centipions en pions, à la française. */
 export const pawns = (cp) => (cp / 100).toFixed(1).replace(".", ",");
 
+/** Éval en pions avec son signe ; une position gagnée ou perdue est dite en mots. */
+export const evalText = (cp) => (cp >= 900 ? "gagnant" : cp <= -900 ? "perdant" : `${cp > 0 ? "+" : ""}${pawns(cp)}`);
+
 export const day = (ts) => new Date(ts).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
 export const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
 export const RESULT = { win: "Gagné", draw: "Nulle", loss: "Perdu" };

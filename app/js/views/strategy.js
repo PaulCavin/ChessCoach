@@ -19,6 +19,7 @@ export async function strategy() {
   return {
     html: `${top("Stratégie avec Capablanca", "#/")}
 <p class="muted">Que faire quand il n'y a rien à prendre ? Huit idées, montrées par cinq parties du champion du monde. Conseillé à partir de 1000 environ.</p>
+<p class="muted">Après chaque coup, tu vois celui de Capablanca et le meilleur selon Stockfish, avec leur éval en pions, du point de vue de Capablanca.</p>
 <div class="card"><ul class="list" style="margin-top:0">${rows.join("")}</ul></div>
 <p class="muted">${esc(lessons[0].source)}</p>`,
   };

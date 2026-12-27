@@ -5,11 +5,9 @@ import { closest } from "../bots.js";
 import * as db from "../db.js";
 import { openingKey, openingStates } from "../path.js";
 import { newGame } from "../session.js";
-import { $, BOARD, esc, on, pawns, plural, refresh, top } from "../ui.js";
+import { $, BOARD, esc, evalText, on, plural, refresh, top } from "../ui.js";
 import { record, RUNNER, runItems } from "./lesson.js";
 
-/** « +0,3 », du point de vue de l'élève ; un mat ou une position gagnée est dit en mots. */
-const evalText = (cp) => (cp >= 900 ? "gagnant" : cp <= -900 ? "perdant" : `${cp > 0 ? "+" : ""}${pawns(cp)}`);
 const points = ({ games, wins, draws }) => Math.round((100 * (wins + draws / 2)) / games);
 
 const PAGES = {
