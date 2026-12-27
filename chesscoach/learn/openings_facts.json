@@ -1,0 +1,886 @@
+{
+ "italienne": {
+  "eval": 16,
+  "ends": [],
+  "games": 100,
+  "wins": 29,
+  "draws": 44,
+  "exercises": [
+   {
+    "fen": "r1bq1rk1/1pp2ppp/p1np1n2/4p3/2BbP3/2PP1N1P/PP3PP1/RNBQR1K1 w - - 1 9",
+    "line": "9. cxd4 Fxh3 10. gxh3 Dd7 11. Rh2",
+    "san": "cxd4",
+    "theme": "forcing",
+    "after": 2
+   },
+   {
+    "fen": "2bq1rk1/rpp2ppp/p1np1n2/4p3/1PB1P3/2PP1NP1/P4b1P/RNBQR1K1 w - - 0 10",
+    "line": "10. Rxf2 b5 11. Fb3 a5 12. Rg2",
+    "san": "Kxf2",
+    "theme": "free",
+    "after": 4
+   },
+   {
+    "fen": "1rbq2rk/1pp2ppp/pbnp1n2/4p3/2B1P2P/2PP1NQ1/PP3PP1/RNB1R1K1 w - - 7 12",
+    "line": "12. Cg5 Tf8 13. Cxf7+ Txf7 14. Fxf7",
+    "san": "Ng5",
+    "theme": "quiet",
+    "after": 8
+   },
+   {
+    "fen": "2rq1rk1/2p3pp/p2ppn2/npb1p3/4P3/NPPP1N1P/P1Q2PP1/R1B1RK2 w - - 0 14",
+    "line": "14. b4 Ch5 15. Fg5 Dd7 16. bxc5",
+    "san": "b4",
+    "theme": "fork",
+    "after": 12
+   }
+  ]
+ },
+ "ecossaise": {
+  "eval": -1,
+  "ends": [],
+  "games": 100,
+  "wins": 19,
+  "draws": 43,
+  "exercises": [
+   {
+    "fen": "r1bq1rk1/p4ppp/2p2n2/3p2B1/8/2bB1Q2/PPP2PPP/R4RK1 w - - 0 12",
+    "line": "12. bxc3 h6 13. Fe3 a5 14. Tfe1",
+    "san": "bxc3",
+    "theme": "free",
+    "after": 2
+   },
+   {
+    "fen": "r2qr1k1/pb3p2/2p2n1p/3p4/1b6/2NB4/PPPQ1PPP/4RRK1 w - - 2 15",
+    "line": "15. Dxh6 Txe1 16. Dg5+ Rf8 17. Dh6+",
+    "san": "Qxh6",
+    "theme": "forcing",
+    "after": 8
+   },
+   {
+    "fen": "1r3r1k/p3qppp/2p2n2/2Np4/2B2PbB/8/PPP3PP/R2Q1RK1 w - - 1 16",
+    "line": "16. Dd4 dxc4 17. Tfe1 Tfd8 18. Dxc4",
+    "san": "Qd4",
+    "theme": "quiet",
+    "after": 10
+   },
+   {
+    "fen": "r2q1rk1/p2b1p2/2p2n1p/6p1/NPPp1b1B/P2B4/R4PPP/3Q1RK1 w - - 0 19",
+    "line": "19. Fg3 Fxg3 20. hxg3 a5 21. Te2",
+    "san": "Bg3",
+    "theme": "defend",
+    "after": 16
+   }
+  ]
+ },
+ "espagnole": {
+  "eval": 59,
+  "ends": [],
+  "games": 100,
+  "wins": 39,
+  "draws": 40,
+  "exercises": [
+   {
+    "fen": "r1b2rk1/2q1bppp/p2p4/npp1p2n/3PP2N/2P4P/PPB2PP1/RNBQR1K1 w - - 3 13",
+    "line": "13. Dxh5 g6 14. Dh6 cxd4 15. Cf3",
+    "san": "Qxh5",
+    "theme": "free",
+    "after": 2
+   },
+   {
+    "fen": "r4rk1/1bq1bp1p/p2p1np1/npp1P3/4P3/N1P2N1P/PPB2PP1/R1BQR1K1 w - - 1 14",
+    "line": "14. exf6 Fxf6 15. Ff4 b4 16. Fxd6",
+    "san": "exf6",
+    "theme": "forcing",
+    "after": 4
+   },
+   {
+    "fen": "r1b2r1k/4bppp/p2p1n2/npq1p3/4P2N/2P4P/PPB2PP1/RNBQR1K1 w - - 0 14",
+    "line": "14. b4 Dc7 15. bxa5 g5 16. Cf5",
+    "san": "b4",
+    "theme": "fork",
+    "after": 4
+   },
+   {
+    "fen": "r1b1nr1k/1nq1bpp1/3p4/pppPp1Np/P3P3/2P4P/1PB2PPK/RNBQ1R2 w - - 0 17",
+    "line": "17. Dxh5+ Rg8 18. Dh7#",
+    "san": "Qxh5+",
+    "theme": "mate2",
+    "after": 10
+   }
+  ]
+ },
+ "londres": {
+  "eval": 50,
+  "ends": [],
+  "games": 100,
+  "wins": 26,
+  "draws": 44,
+  "exercises": [
+   {
+    "fen": "r2q1rk1/p2b1ppp/1pnbpn2/1Bpp4/3P4/2P1PNB1/PP1N1PPP/R2QK2R w KQ - 2 10",
+    "line": "10. Fxd6 Cxd4 11. Fxd7 Cxf3+ 12. Cxf3",
+    "san": "Bxd6",
+    "theme": "free",
+    "after": 2
+   },
+   {
+    "fen": "rBbqnrk1/p4ppp/1pn1p3/2pp4/3P3N/2PBP3/PP1N1PPP/R2QK2R w KQ - 1 11",
+    "line": "11. Fg3 e5 12. dxe5 d4 13. cxd4",
+    "san": "Bg3",
+    "theme": "quiet",
+    "after": 4
+   },
+   {
+    "fen": "r1bq1rk1/p4ppp/1p1bpn2/n2p4/6NB/2pBP3/PP1N1PPP/R2QK2R w KQ - 0 12",
+    "line": "12. Cxf6+ Dxf6 13. Fxf6 cxd2+ 14. Dxd2",
+    "san": "Nxf6+",
+    "theme": "forcing",
+    "after": 6
+   },
+   {
+    "fen": "r1b2rk1/pq3p1p/1pn2p2/2bp1N2/4p3/2PBP3/PP3PPP/R2QKN1R w KQ - 0 15",
+    "line": "15. Dg4+ Rh8 16. Dg7#",
+    "san": "Qg4+",
+    "theme": "mate2",
+    "after": 12
+   }
+  ]
+ },
+ "gambit-dame": {
+  "eval": 31,
+  "ends": [],
+  "games": 100,
+  "wins": 41,
+  "draws": 41,
+  "exercises": [
+   {
+    "fen": "r1b2rk1/ppqn1ppp/2pb4/3p2B1/3Pn3/3BP3/PP1QNPPP/RN2K2R w KQ - 10 12",
+    "line": "12. Fxe4 dxe4 13. Cbc3 f5 14. Tc1",
+    "san": "Bxe4",
+    "theme": "forcing",
+    "after": 6
+   },
+   {
+    "fen": "2bqnrk1/1p1nbppp/B1p5/p2p4/3P3B/P1N1P3/1PQ2PPP/R3K1NR w KQ - 1 12",
+    "line": "12. Fxe7 Dxe7 13. Fd3 f5 14. Cf3",
+    "san": "Bxe7",
+    "theme": "fork",
+    "after": 6
+   },
+   {
+    "fen": "r1b2rk1/1pqnbppn/2p5/p2p2B1/3P3P/2N1P3/PPQ1NPP1/R3K2R w KQ - 0 12",
+    "line": "12. Fxe7 Te8 13. Fg5 Cb6 14. f3",
+    "san": "Bxe7",
+    "theme": "free",
+    "after": 6
+   },
+   {
+    "fen": "rBb2r1k/pp1n1p2/1qp3B1/3p4/P2P2nb/2N1P3/1PQ2PPP/R3K1NR w KQ - 3 14",
+    "line": "14. Fg3 fxg6 15. Fxh4 Cde5 16. dxe5",
+    "san": "Bg3",
+    "theme": "quiet",
+    "after": 10
+   }
+  ]
+ },
+ "anglaise": {
+  "eval": 20,
+  "ends": [],
+  "games": 100,
+  "wins": 30,
+  "draws": 43,
+  "exercises": [
+   {
+    "fen": "r1b2rk1/ppp1bppp/1nn5/4p3/3q4/2NP1NP1/PPQ1PPBP/R1B2RK1 w - - 3 10",
+    "line": "10. Cxd4 exd4 11. Ce4 Cb4 12. Dd1",
+    "san": "Nxd4",
+    "theme": "forcing",
+    "after": 2
+   },
+   {
+    "fen": "r1bq1rk1/ppp1bppp/2n5/4p3/N1n5/3P1NP1/PP2PPBP/R1BQ1RK1 w - - 3 10",
+    "line": "10. dxc4 e4 11. Cd2 f5 12. Cc3",
+    "san": "dxc4",
+    "theme": "free",
+    "after": 2
+   },
+   {
+    "fen": "r1bq1r1k/ppp1bppp/1n6/4p3/3n4/1QNP2P1/PP2PPBP/R1B1NRK1 w - - 5 11",
+    "line": "11. Dd1 f5 12. Cc2 c6 13. f4",
+    "san": "Qd1",
+    "theme": "defend",
+    "after": 4
+   },
+   {
+    "fen": "r1b2rk1/ppp3pp/2n2b2/3qppN1/P6P/2NPP1P1/1n3P2/R1BQR1K1 w - - 0 16",
+    "line": "16. Dh5 Fxg5 17. Cxd5 Cxd3 18. Fa3",
+    "san": "Qh5",
+    "theme": "quiet",
+    "after": 14
+   }
+  ]
+ },
+ "caro-kann": {
+  "eval": -59,
+  "ends": [],
+  "games": 100,
+  "wins": 26,
+  "draws": 47,
+  "exercises": [
+   {
+    "fen": "1r1qkb1r/pp1n1pp1/2p1p1n1/3pPbNB/3P4/5N2/PPP2PPP/R1BQ1RK1 b k - 2 10",
+    "line": "10... Txh5 11. h3 Fe7 12. g4 Fxg5",
+    "san": "Rxh5",
+    "theme": "free",
+    "after": 6
+   },
+   {
+    "fen": "r3kb1r/1pqnnppp/p3p3/3pPb2/P2P4/1N3N2/1P2BPPP/R1BQ1RK1 b kq - 2 11",
+    "line": "11... Fc2 12. Dd2 Fxb3 13. Cg5 Fc2",
+    "san": "Bc2",
+    "theme": "fork",
+    "after": 8
+   },
+   {
+    "fen": "r2qkb1r/3n1ppp/ppn1p3/3pPb2/P1pP4/1N3N2/1PP1BPPP/R1BQ1R1K b kq - 1 12",
+    "line": "12... cxb3 13. c4 Fc2 14. De1 Fe4",
+    "san": "cxb3",
+    "theme": "forcing",
+    "after": 10
+   },
+   {
+    "fen": "r1n1kb1r/1p1n1ppp/1q2p3/p2pP1NQ/P2P1P1P/1NB5/1P4P1/R4RK1 b kq - 4 18",
+    "line": "18... g6 19. Dd1 Ce7 20. Tc1 h6",
+    "san": "g6",
+    "theme": "defend",
+    "after": 22
+   }
+  ]
+ },
+ "francaise": {
+  "eval": -28,
+  "ends": [],
+  "games": 100,
+  "wins": 24,
+  "draws": 48,
+  "exercises": [
+   {
+    "fen": "1rbqkbr1/pp3pp1/2n1p3/3pPn1p/1P1P2P1/P2B1N2/1B2KP1P/RN1Q3R b - - 0 13",
+    "line": "13... hxg4 14. Cg1 Ccxd4+ 15. Rf1 Fd7",
+    "san": "hxg4",
+    "theme": "forcing",
+    "after": 8
+   },
+   {
+    "fen": "r1b1kb1r/1p4pp/1q2pp2/3pPn2/1pnP3P/P4NP1/RBQ2P2/1N2KB1R b Kkq - 0 14",
+    "line": "14... b3 15. Dxc4 dxc4 16. Ta1 Dc6",
+    "san": "b3",
+    "theme": "fork",
+    "after": 10
+   },
+   {
+    "fen": "r3kbr1/pp1b2p1/1qn1pp2/3pPB2/1P1P3p/P4N2/1B1N1PPP/R2QKR2 b Qq - 0 15",
+    "line": "15... exf5 16. Cxh4 O-O-O 17. Cg6 Cxd4",
+    "san": "exf5",
+    "theme": "free",
+    "after": 12
+   },
+   {
+    "fen": "r1b1kb2/pp3p1r/1q2pQ1p/1P1pn1p1/7P/P1N3P1/1B3P2/R3KB1R b KQq - 0 15",
+    "line": "15... Fg7 16. Cxd5 Da5+ 17. Fc3 Dxc3+",
+    "san": "Bg7",
+    "theme": "quiet",
+    "after": 12
+   }
+  ]
+ },
+ "sicilienne": {
+  "eval": -20,
+  "ends": [],
+  "games": 100,
+  "wins": 25,
+  "draws": 44,
+  "exercises": [
+   {
+    "fen": "r1bq1r1k/1p2bppp/pBnp1n2/4p3/4P3/PNN5/1PP1BPPP/R2Q1RK1 b - - 2 11",
+    "line": "11... Dxb6 12. Rh1 Dd8 13. f4 exf4",
+    "san": "Qxb6",
+    "theme": "free",
+    "after": 4
+   },
+   {
+    "fen": "rnbqr1k1/1p2bpp1/p2p1n2/4p1Bp/3NP3/2N5/PPP1BPPP/R2Q1RK1 b - - 3 11",
+    "line": "11... exd4 12. Dxd4 Cc6 13. Dd2 b5",
+    "san": "exd4",
+    "theme": "forcing",
+    "after": 4
+   },
+   {
+    "fen": "rn3r1k/1p2qBpn/p2p4/7P/3pP3/2N4b/PPP2P1P/R2QR1K1 b - - 0 17",
+    "line": "17... Dg5+ 18. Dg4 Dxg4+ 19. Rh1 Dg2#",
+    "san": "Qg5+",
+    "theme": "mate3",
+    "after": 16
+   },
+   {
+    "fen": "r1b3k1/1pr2pp1/p2p4/3Np2p/2q1PP2/5R2/PPP3PP/R2Q2K1 b - - 3 20",
+    "line": "20... Fg4 21. c3 exf4 22. h3 Fxf3",
+    "san": "Bg4",
+    "theme": "defend",
+    "after": 22
+   }
+  ]
+ },
+ "scandinave": {
+  "eval": -24,
+  "ends": [],
+  "games": 100,
+  "wins": 21,
+  "draws": 47,
+  "exercises": [
+   {
+    "fen": "rn2kb1r/pp3pp1/2p1pn1p/q4bN1/2BP4/2N5/PPPB1PPP/R2Q1RK1 b kq - 1 9",
+    "line": "9... hxg5 10. h3 Dc7 11. Te1 Cbd7",
+    "san": "hxg5",
+    "theme": "forcing",
+    "after": 2
+   },
+   {
+    "fen": "rn2kb1r/ppqn1ppp/2p1p3/5b2/2BPN3/5N2/PPPB1PPP/R2Q1R1K b kq - 5 10",
+    "line": "10... Fxe4 11. Fxe6 fxe6 12. Cg5 Cf6",
+    "san": "Bxe4",
+    "theme": "free",
+    "after": 4
+   },
+   {
+    "fen": "rn2kb1r/ppq2ppp/2p1pn2/8/N1BP2b1/5N2/PPPB1PPP/R2QR2K b kq - 7 11",
+    "line": "11... b5 12. d5 bxc4 13. dxe6 Fxe6",
+    "san": "b5",
+    "theme": "fork",
+    "after": 6
+   },
+   {
+    "fen": "rn1qk2r/pp3ppp/2pbpnb1/8/1NBP4/5N1P/PPPB1PP1/R2Q1RK1 b kq - 0 11",
+    "line": "11... a5 12. Cd3 b5 13. Fxe6 fxe6",
+    "san": "a5",
+    "theme": "quiet",
+    "after": 6
+   }
+  ]
+ },
+ "slave": {
+  "eval": -40,
+  "ends": [],
+  "games": 100,
+  "wins": 21,
+  "draws": 40,
+  "exercises": [
+   {
+    "fen": "rn1q1rk1/pp3ppp/2p1p3/5b2/PbBPN3/4PN2/1P2QPPP/R1B2RK1 b - - 0 10",
+    "line": "10... Fxe4 11. Td1 De7 12. Ce5 Cd7",
+    "san": "Bxe4",
+    "theme": "free",
+    "after": 2
+   },
+   {
+    "fen": "rn1q1rk1/pp1n1ppp/2p1p3/P3Nb2/1b1P4/1BN1P3/1P2QPPP/R1B2RK1 b - - 2 12",
+    "line": "12... Cxe5 13. e4 Fg4 14. De3 Ced7",
+    "san": "Nxe5",
+    "theme": "forcing",
+    "after": 6
+   },
+   {
+    "fen": "rn3r1k/1pq2ppp/2p1p1b1/p6n/P2P3P/2b1PN2/BP2QPP1/R1B2RK1 b - - 1 15",
+    "line": "15... Fb4 16. g4 Cf6 17. h5 Fe4",
+    "san": "Bb4",
+    "theme": "quiet",
+    "after": 12
+   },
+   {
+    "fen": "r4rk1/pp3ppp/2n1pn2/4q3/PR6/1BN2Q2/1P3PPP/R1B3K1 b - - 1 19",
+    "line": "19... De1#",
+    "san": "Qe1#",
+    "theme": "mate1",
+    "after": 20
+   }
+  ]
+ },
+ "est-indienne": {
+  "eval": -61,
+  "ends": [],
+  "games": 100,
+  "wins": 33,
+  "draws": 43,
+  "exercises": [
+   {
+    "fen": "r1bq1rk1/1pp1npb1/p2p1npp/1N1Pp3/2P1P3/1Q6/PP2BPPP/R1B1NRK1 b - - 1 11",
+    "line": "11... axb5 12. Cc2 bxc4 13. Df3 c6",
+    "san": "axb5",
+    "theme": "forcing",
+    "after": 4
+   },
+   {
+    "fen": "r1bq1r1k/1pp1Bpbp/3p2p1/p2Pp2n/2P1P3/2N5/PPQ1BPPP/R3NRK1 b - - 0 12",
+    "line": "12... Dxe7 13. Fxh5 gxh5 14. De2 h4",
+    "san": "Qxe7",
+    "theme": "free",
+    "after": 6
+   },
+   {
+    "fen": "1rbqnrk1/p1p1np1p/1p1p2p1/3Pp3/2P1P2b/2N2N2/PP2BPP1/R1BQ1RK1 b - - 3 14",
+    "line": "14... Ff6 15. b4 Fg7 16. a4 f5",
+    "san": "Bf6",
+    "theme": "defend",
+    "after": 10
+   },
+   {
+    "fen": "r1b2rk1/pp2n1b1/1q1p1p2/2pPp1pp/2P1P1n1/7Q/PPN1BP1P/R1BN2RK b - - 1 16",
+    "line": "16... Cxf2+ 17. Cxf2 Fxh3 18. Cxh3 g4",
+    "san": "Nxf2+",
+    "theme": "fork",
+    "after": 14
+   }
+  ]
+ },
+ "gambit-roi": {
+  "eval": 16,
+  "ends": [
+   1000,
+   71
+  ],
+  "games": 100,
+  "wins": 23,
+  "draws": 45,
+  "exercises": [
+   {
+    "fen": "rnbq1rk1/p1p1bppp/1p6/3n4/2BP1p2/5N2/PPP3PP/RNBQR1K1 w - - 0 9",
+    "line": "9. Fxd5 Dxd5 10. Txe7 Cc6 11. Txc7",
+    "san": "Bxd5",
+    "theme": "forcing",
+    "after": 2
+   },
+   {
+    "fen": "rnbq1rk1/ppp1bppp/8/8/2BP1p2/2n2N2/PPP3PP/R1BQ1RK1 w - - 0 9",
+    "line": "9. bxc3 Fd6 10. Cd2 Ff5 11. Df3",
+    "san": "bxc3",
+    "theme": "free",
+    "after": 2
+   },
+   {
+    "fen": "rn1q1rk1/pp4pp/1np5/5p2/3P1P2/P4N1b/P1P1BR1P/R1BQ2K1 w - - 0 15",
+    "line": "15. Cg5 Fg4 16. Fxg4 h6 17. Ce6",
+    "san": "Ng5",
+    "theme": "quiet",
+    "after": 14
+   },
+   {
+    "fen": "2r3k1/ppp2ppp/1nnbr3/8/3P1p1P/PPN2N2/1BP3P1/R4RK1 w - - 0 18",
+    "line": "18. d5 Cxd5 19. Cxd5 Td8 20. Tfd1",
+    "san": "d5",
+    "theme": "fork",
+    "after": 20
+   }
+  ]
+ },
+ "gambit-evans": {
+  "eval": -5,
+  "ends": [
+   18,
+   14
+  ],
+  "games": 100,
+  "wins": 29,
+  "draws": 33,
+  "exercises": [
+   {
+    "fen": "r1bqk2r/ppppnppp/2n5/b7/2B1PB2/2p2N2/P4PPP/RN1Q1RK1 w kq - 0 9",
+    "line": "9. Cg5 d5 10. exd5 c2 11. Dxc2",
+    "san": "Ng5",
+    "theme": "defend",
+    "after": 2
+   },
+   {
+    "fen": "r1bqk2r/p1ppnppp/2n5/bp6/2BpP3/1QP2N2/P4PPP/RNB2RK1 w kq - 0 9",
+    "line": "9. Fxf7+ Rf8 10. cxd4 Tb8 11. Fe3",
+    "san": "Bxf7+",
+    "theme": "forcing",
+    "after": 2
+   },
+   {
+    "fen": "r1bqk2r/ppppnp1p/2n3p1/6NQ/2BpP3/8/Pb1B1PPP/RN3RK1 w kq - 0 11",
+    "line": "11. Fxf7+ Rf8 12. Dh6#",
+    "san": "Bxf7+",
+    "theme": "mate2",
+    "after": 6
+   },
+   {
+    "fen": "r1bq2nr/ppppkBp1/2n4p/b7/3pP2N/1QP5/P4PPP/RNB2RK1 w - - 1 11",
+    "line": "11. Cg6+ Rf6 12. cxd4 Fc3 13. e5+",
+    "san": "Ng6+",
+    "theme": "fork",
+    "after": 6
+   }
+  ]
+ },
+ "gambit-danois": {
+  "eval": 0,
+  "ends": [
+   373,
+   24
+  ],
+  "games": 100,
+  "wins": 30,
+  "draws": 43,
+  "exercises": [
+   {
+    "fen": "rnbqkbnr/p1p2ppp/1p1p4/8/4P3/1B6/PB3PPP/RN1QK1NR w KQkq - 0 7",
+    "line": "7. Dd5 Ce7 8. Dxa8 Cec6 9. Cc3",
+    "san": "Qd5",
+    "theme": "quiet",
+    "after": 2
+   },
+   {
+    "fen": "rnbqkb1r/ppp1nppp/3p4/8/2B1P3/1Q6/PB3PPP/RN2K1NR w KQkq - 2 7",
+    "line": "7. Fxf7+ Rd7 8. De6+ Rc6 9. Dc4+",
+    "san": "Bxf7+",
+    "theme": "forcing",
+    "after": 2
+   },
+   {
+    "fen": "rnbqkb1r/p1p2pp1/3p3n/1p1Q3p/4P3/1BN5/PB3PPP/R3K1NR w KQkq - 2 9",
+    "line": "9. Dxa8 Cd7 10. Dc6 Cg4 11. Cf3",
+    "san": "Qxa8",
+    "theme": "free",
+    "after": 6
+   },
+   {
+    "fen": "rnbk1b1r/ppp1n1pp/3p4/4N3/2B1P3/8/PB3PPP/RN2K2R w KQ - 0 11",
+    "line": "11. Cf7+ Re8 12. Cxh8 b5 13. Ff7+",
+    "san": "Nf7+",
+    "theme": "fork",
+    "after": 10
+   }
+  ]
+ },
+ "gambit-viennois": {
+  "eval": 15,
+  "ends": [
+   46,
+   30
+  ],
+  "games": 100,
+  "wins": 27,
+  "draws": 40,
+  "exercises": [
+   {
+    "fen": "rnbq1rk1/ppp1b1pp/8/3pPp2/3P4/2nBBN2/PPP3PP/R2QK2R w KQ - 0 9",
+    "line": "9. bxc3 f4 10. Ff2 Cd7 11. a4",
+    "san": "bxc3",
+    "theme": "free",
+    "after": 2
+   },
+   {
+    "fen": "r1bq1rk1/ppp1b1pp/2n5/3pPp2/3Pn3/2NB1N2/PPP1Q1PP/R1B1K2R w KQ - 2 9",
+    "line": "9. Cxd5 Fe6 10. Cxe7+ Cxe7 11. c4",
+    "san": "Nxd5",
+    "theme": "forcing",
+    "after": 2
+   },
+   {
+    "fen": "rn3qk1/ppp2rpp/8/3p4/3Pn2b/2NB1N1P/PPP4P/R1BQ1K1R w - - 3 12",
+    "line": "12. Rg2 Cf2 13. De2 Dc8 14. Cg5",
+    "san": "Kg2",
+    "theme": "defend",
+    "after": 8
+   },
+   {
+    "fen": "rnb4k/p5pp/8/1pppN3/3P4/2P2QP1/P1P4q/R1B1KB2 w Q - 2 17",
+    "line": "17. Df8#",
+    "san": "Qf8#",
+    "theme": "mate1",
+    "after": 18
+   }
+  ]
+ },
+ "gambit-morra": {
+  "eval": 12,
+  "ends": [
+   88,
+   -17
+  ],
+  "games": 100,
+  "wins": 35,
+  "draws": 34,
+  "exercises": [
+   {
+    "fen": "r1bqkb1r/pp3ppp/2np1n2/4p3/2B1P3/2N2N2/PP3PPP/R1BR1QK1 w kq - 2 11",
+    "line": "11. Cg5 Fe6 12. Cxe6 fxe6 13. Fxe6",
+    "san": "Ng5",
+    "theme": "quiet",
+    "after": 2
+   },
+   {
+    "fen": "1rbqk2r/pp1nbppp/2np4/4p3/2B1P1Q1/2N5/PP1N1PPP/R1BR2K1 w k - 4 12",
+    "line": "12. Dxg7 Tf8 13. Cf3 Cb6 14. Fb3",
+    "san": "Qxg7",
+    "theme": "forcing",
+    "after": 4
+   },
+   {
+    "fen": "1rbq1k1r/pp2bpp1/2nN1n1p/4p3/2B1P3/3Q1N2/PP3PPP/R1BR2K1 w - - 1 13",
+    "line": "13. Cxf7 Dxd3 14. Txd3 Rg8 15. Fe3",
+    "san": "Nxf7",
+    "theme": "fork",
+    "after": 6
+   },
+   {
+    "fen": "r1bbkr2/pp1q1ppp/2np4/4p3/2B1n3/5N2/PP1RQPPP/1RBN3K w q - 0 14",
+    "line": "14. Dxe4 g5 15. De2 g4 16. Cg1",
+    "san": "Qxe4",
+    "theme": "free",
+    "after": 8
+   }
+  ]
+ },
+ "gambit-bdg": {
+  "eval": -82,
+  "ends": [
+   -32,
+   128
+  ],
+  "games": 100,
+  "wins": 16,
+  "draws": 45,
+  "exercises": [
+   {
+    "fen": "rn1q1rk1/1pp1ppbp/p5p1/5b1n/3P4/3B1N2/PPPQN1PP/R1B2RK1 w - - 4 11",
+    "line": "11. Fxf5 gxf5 12. Dg5 Cf6 13. Dxf5",
+    "san": "Bxf5",
+    "theme": "forcing",
+    "after": 6
+   },
+   {
+    "fen": "rn1qr1k1/pbp1ppbp/1p3np1/8/2BP3P/5N2/PPP1Q1P1/RNB2RK1 w - - 1 11",
+    "line": "11. Fxf7+ Rh8 12. Fxe8 Dxe8 13. Ff4",
+    "san": "Bxf7+",
+    "theme": "fork",
+    "after": 6
+   },
+   {
+    "fen": "rn2nrk1/p1p1ppbp/1p4p1/1B4N1/3q2b1/2N5/PPP2QPP/R1B2RK1 w - - 0 12",
+    "line": "12. Fe3 De5 13. Fxe8 f6 14. Ff4",
+    "san": "Be3",
+    "theme": "quiet",
+    "after": 8
+   },
+   {
+    "fen": "1rb1nrk1/ppp1ppb1/2n3QB/8/2B5/1PN2N2/P1P2qPP/R6K w - - 2 14",
+    "line": "14. Ce4 Ce5 15. Cxe5 Df5 16. Fxg7",
+    "san": "Ne4",
+    "theme": "defend",
+    "after": 12
+   }
+  ]
+ },
+ "gambit-benko": {
+  "eval": -86,
+  "ends": [
+   73,
+   53
+  ],
+  "games": 100,
+  "wins": 29,
+  "draws": 43,
+  "exercises": [
+   {
+    "fen": "rn1q1rkb/4pp1p/3p1np1/2pP4/4P3/1PN2NP1/P4PKP/R1BQ3R b - - 0 12",
+    "line": "12... Cxe4 13. Cxe4 Fxa1 14. Fh6 Txa2",
+    "san": "Nxe4",
+    "theme": "forcing",
+    "after": 2
+   },
+   {
+    "fen": "1n3rk1/r3p1bp/3p1pp1/2pPP2P/1q6/P1N1BN2/1P1Q1PKP/R2R4 b - - 0 20",
+    "line": "20... Dg4+ 21. Rf1 Dxf3 22. h6 Fh8",
+    "san": "Qg4+",
+    "theme": "defend",
+    "after": 18
+   },
+   {
+    "fen": "1r3rk1/3nppb1/n2p2pp/2pP4/P3PB2/2N3PP/1Q1N1P1K/R4R2 b - - 0 20",
+    "line": "20... Txb2 21. Tfc1 f5 22. exf5 Txf5",
+    "san": "Rxb2",
+    "theme": "free",
+    "after": 18
+   },
+   {
+    "fen": "4q2k/2r1prbp/3p1pp1/2nP4/1Pp1PnP1/N3BN1P/P4P1K/R3Q2R b - b3 0 22",
+    "line": "22... Ccd3 23. Dd2 f5 24. exf5 gxf5",
+    "san": "Ncd3",
+    "theme": "quiet",
+    "after": 22
+   }
+  ]
+ },
+ "gambit-budapest": {
+  "eval": -45,
+  "ends": [
+   1000,
+   68
+  ],
+  "games": 100,
+  "wins": 21,
+  "draws": 50,
+  "exercises": [
+   {
+    "fen": "r1b1r1k1/ppppqppp/8/4B3/1bP5/4P3/PP1NBPPP/R2Q1RK1 b - - 0 11",
+    "line": "11... Dxe5 12. Dc2 a5 13. Tad1 d6",
+    "san": "Qxe5",
+    "theme": "free",
+    "after": 2
+   },
+   {
+    "fen": "1rb2rk1/ppppqpp1/7p/4n3/1bP2B2/2N1P3/PP2BPPP/R2Q1RK1 b - - 3 12",
+    "line": "12... Fxc3 13. bxc3 d6 14. Da4 Fd7",
+    "san": "Bxc3",
+    "theme": "forcing",
+    "after": 4
+   },
+   {
+    "fen": "r1b2r1k/ppp1qpp1/3p3p/4n3/1PP5/P3P1B1/3bBPPP/R2Q1R1K b - - 0 14",
+    "line": "14... Fc3 15. Tc1 Fb2 16. Tb1 Fxa3",
+    "san": "Bc3",
+    "theme": "quiet",
+    "after": 8
+   },
+   {
+    "fen": "r1b2r1k/ppppq1pp/6n1/5p2/PbP2P2/4P1B1/1P1NB1PP/R1Q2RK1 b - - 1 14",
+    "line": "14... Dxe3+ 15. Tf2 Dxd2 16. Dxd2 Fxd2",
+    "san": "Qxe3+",
+    "theme": "fork",
+    "after": 8
+   }
+  ]
+ },
+ "gambit-albin": {
+  "eval": -65,
+  "ends": [
+   573,
+   116
+  ],
+  "games": 100,
+  "wins": 22,
+  "draws": 37,
+  "exercises": [
+   {
+    "fen": "r1b1kb1r/pppq1ppp/2n3n1/4P3/2PN4/6P1/PP2PPBP/RNBQ1RK1 b kq - 0 8",
+    "line": "8... Cxd4 9. Cc3 c6 10. f4 Cf5",
+    "san": "Nxd4",
+    "theme": "forcing",
+    "after": 2
+   },
+   {
+    "fen": "r1bqkb1r/ppp2ppp/2n5/4P3/2Pp4/2N2NPB/PP2PP1P/R1BQ1RK1 b kq - 0 9",
+    "line": "9... Fxh3 10. Cd5 Fxf1 11. Rxf1 Dd7",
+    "san": "Bxh3",
+    "theme": "free",
+    "after": 4
+   },
+   {
+    "fen": "r1bqk2r/p1p1bppp/1p4n1/n3P3/Q1Pp1B1N/P5P1/1P2PPBP/RN3RK1 b kq - 3 12",
+    "line": "12... Fd7 13. Dc2 Cxf4 14. gxf4 Fxh4",
+    "san": "Bd7",
+    "theme": "quiet",
+    "after": 10
+   },
+   {
+    "fen": "r3k2r/pppbqNpp/2n5/8/1bPp1n2/5PP1/PP2PKBP/R1B2R2 b kq - 1 16",
+    "line": "16... Dxe2+ 17. Rg1 Dxg2#",
+    "san": "Qxe2+",
+    "theme": "mate2",
+    "after": 18
+   }
+  ]
+ },
+ "gambit-stafford": {
+  "eval": -245,
+  "ends": [
+   1000,
+   261
+  ],
+  "games": 100,
+  "wins": 22,
+  "draws": 45,
+  "exercises": [
+   {
+    "fen": "r1bqk2r/p1p2pp1/1pp2n2/2b4p/4P3/2PPB3/PP2BPPP/RN1QK2R b KQkq - 1 8",
+    "line": "8... Fxe3 9. fxe3 Cg4 10. Fxg4 hxg4",
+    "san": "Bxe3",
+    "theme": "forcing",
+    "after": 2
+   },
+   {
+    "fen": "r1bqk2r/ppp2pp1/2p2n2/2b5/4P1Pp/2PP4/PP2BP1P/RNBQK2R b KQkq g3 0 8",
+    "line": "8... hxg3 9. fxg3 Fh3 10. Ff3 Dd7",
+    "san": "hxg3",
+    "theme": "defend",
+    "after": 2
+   },
+   {
+    "fen": "r1b1k2r/ppp1qpp1/2p2n2/2b5/4P1Pp/P1PP4/1P2BP1P/RNBQK2R b KQkq g3 0 9",
+    "line": "9... hxg3 10. fxg3 Cxe4 11. dxe4 Dxe4",
+    "san": "hxg3",
+    "theme": "quiet",
+    "after": 4
+   },
+   {
+    "fen": "r1bq1rk1/p1p2pp1/1pp5/2B5/4P1np/2PP4/PP2BPPP/RN2QK1R b - - 0 11",
+    "line": "11... bxc5 12. Dd2 f5 13. h3 Ce5",
+    "san": "bxc5",
+    "theme": "free",
+    "after": 8
+   }
+  ]
+ },
+ "gambit-englund": {
+  "eval": -185,
+  "ends": [
+   1000,
+   192
+  ],
+  "games": 100,
+  "wins": 23,
+  "draws": 44,
+  "exercises": [
+   {
+    "fen": "r1b1k1nr/pppp1ppp/8/4P1N1/qn6/5N2/P1PBPPPP/3QKB1R b Kkq - 3 11",
+    "line": "11... Cxc2+ 12. Dxc2 Dxc2 13. e4 Db1+",
+    "san": "Nxc2+",
+    "theme": "forcing",
+    "after": 6
+   },
+   {
+    "fen": "r1b1k1nr/1ppp1ppp/2n5/p1q1P3/3N3P/1RB5/P1P1PPP1/3QKB1R b Kkq - 1 12",
+    "line": "12... a4 13. Th3 axb3 14. Cxb3 De7",
+    "san": "a4",
+    "theme": "quiet",
+    "after": 8
+   },
+   {
+    "fen": "r1b1k1nr/pppp2pp/2n2p2/1N2P3/4q3/5N2/P1PBQPPP/4KB1R b Kkq - 1 12",
+    "line": "12... Dxe2+ 13. Fxe2 Rd8 14. Ff4 g5",
+    "san": "Qxe2+",
+    "theme": "fork",
+    "after": 8
+   },
+   {
+    "fen": "r1b1k1nr/ppp2p1p/4p1p1/6N1/q1P5/5N2/P1QBPPPP/4KB1R b Kkq - 0 14",
+    "line": "14... Dxc2 15. e3 Db1+ 16. Re2 Dxa2",
+    "san": "Qxc2",
+    "theme": "free",
+    "after": 12
+   }
+  ]
+ }
+}
