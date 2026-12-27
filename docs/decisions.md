@@ -842,7 +842,7 @@ position fausse ; les coups joués sont parmi les suites 92 fois (93 avant).
 
 **Limite.** Au-delà de 16 demi-coups entre deux photos, seules les suites connues sont retrouvées.
 
-## D-028 — Finales à jouer contre Stockfish (2026-12-27, demande de l'utilisateur)
+## D-029 — Finales à jouer contre Stockfish (2026-12-27, demande de l'utilisateur)
 
 **Demande.** Gagner ou tenir des positions clés contre l'ordinateur : mats de base, pions, tours.
 

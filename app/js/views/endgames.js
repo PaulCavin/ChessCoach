@@ -1,4 +1,4 @@
-// Finales à jouer contre le coach (D-028) : la liste, puis la méthode et le départ de chacune.
+// Finales à jouer contre le coach (D-029) : la liste, puis la méthode et le départ de chacune.
 import { renderBoard, setFlip } from "../../generated/board.js";
 import { asset, content, currentEstimate } from "../app.js";
 import * as db from "../db.js";

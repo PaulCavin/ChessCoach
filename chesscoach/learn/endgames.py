@@ -1,4 +1,4 @@
-"""Finales à jouer contre Stockfish (D-028).
+"""Finales à jouer contre Stockfish (D-029).
 
 Une finale = une méthode et plusieurs positions de départ, pour apprendre l'idée et non les coups. Le joueur a le trait.
 ``python -m chesscoach.learn.endgames`` vérifie avec Stockfish que chaque position vaut ce qu'elle annonce.

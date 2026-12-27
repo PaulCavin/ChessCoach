@@ -1,4 +1,4 @@
-// Finales à jouer (D-028) : choix de la position, surveillance de l'objectif, résultats.
+// Finales à jouer (D-029) : choix de la position, surveillance de l'objectif, résultats.
 import { positionKey } from "./bots.js";
 import { load, uciOf } from "./classify.js";
 import { lessonStates, nextInCourse } from "./path.js";

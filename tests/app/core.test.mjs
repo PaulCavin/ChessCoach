@@ -377,7 +377,7 @@ test("Reprise : la partie d'entraînement non terminée", () => {
   assert.equal(unfinished([played], { sparring: other.id }), null);
 });
 
-// --- finales à jouer (D-028) ---
+// --- finales à jouer (D-029) ---
 
 const { endgames } = json("../../app/generated/endgames.json");
 const finale = (id) => endgames.find((e) => e.id === id);
