@@ -138,14 +138,14 @@ export async function courseScreen({ title, back, intro, button, items, key, mas
 
 const differs = (c) => c.played.move !== c.best.move;
 
-/** Le coup de Capablanca à côté de celui de Stockfish (D-023). */
-function compareTable(list) {
-  const row = (who, color, m) =>
-    `<tr><td>${color ? `<span class="dot" style="background:${color}"></span>` : ""}${who}</td><td><b>${esc(m.san)}</b></td><td>${evalText(m.cp)}</td></tr>`;
+/** Le coup de la partie à côté de celui de Stockfish (D-023). `who` : qui l'a joué. */
+function compareTable(list, who) {
+  const row = (name, color, m) =>
+    `<tr><td>${color ? `<span class="dot" style="background:${color}"></span>` : ""}${esc(name)}</td><td><b>${esc(m.san)}</b></td><td>${evalText(m.cp)}</td></tr>`;
   const rows = list.map((c) =>
     differs(c)
-      ? row("Capablanca", BLUE, c.played) + row("Stockfish", GREEN, c.best)
-      : row("Capablanca et Stockfish", "", c.played),
+      ? row(who, BLUE, c.played) + row("Stockfish", GREEN, c.best)
+      : row(`${who} et Stockfish`, "", c.played),
   );
   return `<table class="compare"><tbody>${rows.join("")}</tbody></table>`;
 }
@@ -176,7 +176,7 @@ export function runItems({ items, show = false, last = "Terminer", resume = null
     if (at) choose("abcdefgh"[at[0]] + (at[1] + 1), now().square);
   });
 
-  /** Comparaisons à montrer maintenant : après un coup de Capablanca, ou à la fin d'un exercice tiré d'une partie. */
+  /** Comparaisons à montrer maintenant : après un coup de la partie, ou à la fin d'un exercice tiré d'une partie. */
   const compared = () =>
     phase === "done" ? item().compare || [] : phase === "note" && item().steps[step - 1].compare ? [item().steps[step - 1].compare] : [];
 
@@ -261,7 +261,7 @@ export function runItems({ items, show = false, last = "Terminer", resume = null
     const s = now();
     input.clear();
     if (s.near?.includes(code)) {
-      message = `${fr(sanOf(s.fen, code))} est aussi bon, selon Stockfish. Capablanca a choisi un autre coup : lequel ?`;
+      message = `${fr(sanOf(s.fen, code))} est aussi bon, selon Stockfish. ${item().who} a choisi un autre coup : lequel ?`;
       return paint();
     }
     if (code !== s.move && !s.accept.includes(code)) {
@@ -299,7 +299,7 @@ export function runItems({ items, show = false, last = "Terminer", resume = null
     const done = phase === "done";
     $("#count").textContent = isGame() ? it.title || "" : `Exercice ${k + 1} sur ${items.length}`;
     $("#bar").style.width = `${100 * (isGame() ? step / it.steps.length : (k + (done ? 1 : 0)) / items.length)}%`;
-    const table = compared().length ? compareTable(compared()) : "";
+    const table = compared().length ? compareTable(compared(), item().who) : "";
     let html = '<p class="muted">…</p>';
     if (phase === "ask") {
       const { fen, label, choices } = now();

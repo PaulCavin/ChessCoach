@@ -8,7 +8,7 @@ import pytest
 
 from chesscoach.app import build
 from chesscoach.app.puzzles import QUOTAS, select, theme_of
-from chesscoach.learn import notation, strategy
+from chesscoach.learn import notation, strategy, tartakover
 from chesscoach.learn.openings import ALL, GAMBITS, OPENINGS
 from chesscoach.learn.openings_facts import FACTS, position
 from chesscoach.play.styles import STYLES, book
@@ -141,16 +141,18 @@ def test_reading_without_moving_offers_the_right_answer():
     assert all(len(set(i["choices"])) == 4 for i in items)
 
 
-def test_strategy_games_are_exact_and_measured():
-    facts = json.loads(strategy.FACTS.read_text(encoding="utf-8"))
-    for game in strategy.GAMES.values():
+@pytest.mark.parametrize("module", [strategy, tartakover])
+def test_strategy_games_are_exact_and_measured(module):
+    course = module.COURSE
+    facts = json.loads(course.facts.read_text(encoding="utf-8"))
+    for game in course.games.values():
         board = chess.Board()
         for san in game.moves.split():
             move = board.parse_san(san)
             assert board.san(move) == san, f"{game.name} : {san}"
             board.push(move)
     used = set()
-    for lesson in strategy.LESSONS:
+    for lesson in course.lessons:
         for item in lesson.items:
             if isinstance(item, strategy.Guided):
                 assert set(item.guess) | set(item.notes) <= set(range(item.first, item.last + 1))
@@ -159,7 +161,7 @@ def test_strategy_games_are_exact_and_measured():
                 assert set(item.guess) <= set(strategy.compared(item))
             used |= {(getattr(item, "game", ""), str(ply)) for ply in strategy.compared(item)}
     assert used == {(game, ply) for game, plies in facts.items() for ply in plies}, (
-        "relancer python -m chesscoach.learn.strategy"
+        f"relancer python -m {module.__name__}"
     )
 
 
@@ -168,10 +170,18 @@ def test_strategy_shows_both_moves():
     better = lessons["toutes-les-pieces"][1]["compare"][0]
     assert (better["played"]["san"], better["best"]["san"]) == ("19. exf5", "19. Tad1")
     assert better["best"]["cp"] > better["played"]["cp"] + 200
-    for items in lessons.values():
+    book = [x["items"] for x in build.strategy_course(tartakover.COURSE)]
+    for items in (*lessons.values(), *book):
         for item in items:
             for c in [s["compare"] for s in item["steps"] if "compare" in s] + item.get("compare", []):
                 assert c["best"]["cp"] >= c["played"]["cp"]
                 assert (c["best"]["cp"] == c["played"]["cp"]) or c["best"]["move"] != c["played"]["move"]
             if item.get("guess"):
                 assert all("compare" in s for s in item["steps"] if s["user"]), "chaque coup trouvé est comparé"
+
+
+def test_tartakover_lessons_name_their_player_and_their_source():
+    lessons = {x["id"]: x for x in build.strategy_course(tartakover.COURSE)}
+    assert all(x["book"] for x in lessons.values()), "dire ce qui vient du livre, ou que rien n'a été vérifié"
+    assert lessons["gambit"]["items"][0]["prompt"] == "Quel coup joue Kesten ?"
+    assert lessons["plan"]["items"][0]["who"] == "Tartakover" and lessons["plan"]["items"][0]["flip"]

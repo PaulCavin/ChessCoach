@@ -256,12 +256,19 @@ async function main() {
   step("exercices interrompus puis repris");
 
   // --- cours de stratégie ---
-  const plans = await page.evaluate(async () => (await import("./js/app.js")).asset("generated/strategy.json"));
+  const plans = await page.evaluate(async () => {
+    const { asset } = await import("./js/app.js");
+    return { strategy: await asset("generated/strategy.json"), tartakover: await asset("generated/tartakover.json") };
+  });
+  await go("#/tartakover", "Principes avec Tartakover");
+  await shot("28-tartakover");
   await go("#/strategy", "Stratégie avec Capablanca");
   await shot("28-strategie");
-  for (const id of ["toutes-les-pieces", "menace", "pion-passe"]) {
-    const x = plans.find((l) => l.id === id);
-    await go(`#/strategy/${id}`, x.title);
+  const played = [["strategy", "toutes-les-pieces"], ["strategy", "menace"], ["strategy", "pion-passe"], ["tartakover", "roquer"], ["tartakover", "f7"], ["tartakover", "plan"]];
+  for (const [course, id] of played) {
+    const x = plans[course].find((l) => l.id === id);
+    await go(`#/${course}/${id}`, x.title);
+    if (id === "roquer") await shot("29-lecon-tartakover");
     if (id === "menace") await shot("29-lecon-strategie");
     await page.locator("#start").tap();
     for (const [n, item] of x.items.entries()) {
@@ -290,7 +297,9 @@ async function main() {
         await tap(s.move.slice(0, -1));
         if (s.note) {
           if (id === "menace" && i === 0) await shot("32-note");
-          assert.match(await page.locator(".compare").innerText(), /Capablanca[\s\S]*[+−-]?\d,\d/);
+          if (id === "roquer" && i === 6) await shot("32-note-tartakover");
+          const text = await page.locator(".compare").innerText();
+          assert.ok(text.includes(item.who) && /\d,\d/.test(text), text);
           await page.locator("#go").tap();
         }
       }
@@ -307,7 +316,7 @@ async function main() {
     await page.getByText(`${total} sur ${total} du premier coup`).waitFor(); // « aussi bon » ne compte pas comme une faute
     await page.getByText("Prochaine révision").waitFor();
   }
-  step("cours de stratégie");
+  step("cours de stratégie et de Tartakover");
 
   // --- adversaire au répertoire inhabituel ---
   const style = content.styles.find((s) => s.id === "orang-outan");

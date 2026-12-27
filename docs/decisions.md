@@ -841,3 +841,37 @@ Photos rapprochées (les 96 images de D-024) : bonne position en premier 93 fois
 position fausse ; les coups joués sont parmi les suites 92 fois (93 avant).
 
 **Limite.** Au-delà de 16 demi-coups entre deux photos, seules les suites connues sont retrouvées.
+
+---
+
+## D-030 — Cours d'après le Bréviaire de Tartakover (2026-12-27, demande de l'utilisateur)
+
+**Demande.** Ajouter le contenu du *Bréviaire des échecs* (Stock, 1934) dans l'appli.
+
+**Contrainte.** Le livre reste protégé aux États-Unis jusqu'à fin 2029, même une fois libre en France (D-022), et le dépôt
+est public. Son texte n'est donc pas recopié. Il n'a pas été lu non plus : seuls quelques passages ont pu être vérifiés,
+avec leur page, dans les *Chess Notes* d'Edward Winter.
+
+**Choix.**
+- **Sept leçons, huit parties** (`learn/tartakover.py`) : roquer, f7, gambit, menacer, ne pas tout prendre, plan, finale. Le
+  choix des thèmes est celui de ChessCoach, pas le plan du livre.
+- **Chaque leçon dit ce qui vient du livre** (`book`) : une citation courte avec sa page, une partie qui s'y trouve, ou
+  « aucun passage vérifié ». Un test l'exige.
+
+| Leçon | Vérifié dans le livre |
+|---|---|
+| Roquer | maxime latine, p. 83 de l'édition anglaise (1937) ; p. 108 en français, d'après Winter |
+| f7 | von Holzhausen – Tarrasch, p. 108-109, avec une fin que Winter montre fausse (C.N. 6382) |
+| Gambit | Kesten – Tritch, p. 95-96 de l'édition anglaise seulement (C.N. 9196) |
+| Menacer | la menace plus forte que l'exécution, p. 229 de l'édition anglaise (C.N. 4328) |
+| Plan | « mieux vaut un plan douteux que pas de plan du tout », p. 65 (C.N. 9179) |
+| Ne pas tout prendre, finale | rien : parties de Tartakover |
+
+- **Même règle que D-023** : Stockfish contrôle chaque coup demandé et s'affiche à côté du coup joué. `strategy.Course`
+  porte les deux cours ; `python -m chesscoach.learn.tartakover` refait les faits en 30 secondes.
+- **Parties** : Maróczy recoupée entre deux sources, qui ne diffèrent qu'au 32e coup, hors de la leçon. Von Holzhausen et
+  Kesten viennent de Winter. Les cinq autres viennent d'une seule source (Exeter Chess Club ou Wikipédia en français).
+- Appli autonome seulement ; passages dans `runs` sous `ta:…`.
+
+**À reprendre** si l'utilisateur fournit des pages du livre : suivre son plan et ses exemples, toujours sans copier ses
+phrases.
