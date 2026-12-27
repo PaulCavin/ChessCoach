@@ -7,6 +7,7 @@ import { criticalMoments, moveLosses } from "../../app/js/analysis.js";
 import { choose, chooseStyle, closest, positionKey, softChoice } from "../../app/js/bots.js";
 import { fromApi, fromPgn, parsePgn, recentGames, splitPgn } from "../../app/js/chesscom.js";
 import { classify } from "../../app/js/classify.js";
+import { asSparring, endgameReply, endgameStates, findSlip, missedWin, nextEndgame, nextFen, record, retake, settled } from "../../app/js/endgames.js";
 import { parseInfo } from "../../app/js/engine.js";
 import { review } from "../../app/js/fsrs.js";
 import { drill, explainMove, nameChoices, toItem } from "../../app/js/notation.js";
@@ -374,4 +375,111 @@ test("Reprise : la partie d'entraînement non terminée", () => {
   assert.equal(unfinished([played, newGame({ sparring: drill })], { sparring: drill.id }), played, "une partie sans coup ne compte pas");
   assert.equal(unfinished([{ ...played, result: "loss" }], { sparring: drill.id }), null);
   assert.equal(unfinished([played], { sparring: other.id }), null);
+});
+
+// --- finales à jouer (D-028) ---
+
+const { endgames } = json("../../app/generated/endgames.json");
+const finale = (id) => endgames.find((e) => e.id === id);
+/** Moteur de test : `evals` associe le début d'un FEN à une éval du point de vue des blancs. */
+const oracle = (evals, rest = 0) => ({
+  asked: [],
+  async evaluate(fen, depth) {
+    this.asked.push([fen, depth]);
+    const key = Object.keys(evals).find((k) => fen.startsWith(k));
+    return { cp: key ? evals[key] : rest, mate: null, best: "e5e6", winner: null };
+  },
+});
+const played = (e, moves, more = {}) => ({ ...newGame({ sparring: asSparring(e, []) }), moves, ...more });
+
+test("finales : chaque essai change de position, puis passe au miroir", () => {
+  const e = finale("pion-gagner");
+  const games = [];
+  const fens = e.fens.flatMap(() => [0, 1]).map(() => {
+    const fen = nextFen(e, games);
+    games.push({ sparring: e.id, moves: ["e5e6"] });
+    assert.ok(new Chess(fen).moves().length);
+    return fen.split(" ")[0];
+  });
+  assert.equal(new Set(fens).size, 2 * e.fens.length);
+  assert.equal(fens[0], "4k3/8/8/4K3/4P3/8/8/8");
+  assert.equal(fens[e.fens.length], "3k4/8/8/3K4/3P4/8/8/8");
+  assert.equal(nextFen(e, [{ sparring: e.id, moves: [] }]).split(" ")[0], fens[0]); // partie ouverte sans jouer
+});
+
+test("finales : une faute est confirmée, située et peut être reprise", async () => {
+  const e = finale("pion-gagner");
+  const game = played(e, ["e5d5", "e8d7"]); // les deux premières positions sont encore gagnées
+  const kept = { ...game, moves: ["e5e6"] };
+  assert.equal(await findSlip(oracle({}, 600), kept, "win"), null);
+  const lost = { ...game, moves: [...game.moves, "e4e5"] };
+  const last = await findSlip(oracle({ "8/3k4/8/3KP3": 0 }, 600), lost, "win");
+  assert.deepEqual(last, { ply: 2, best: "e5e6" });
+  // Déjà nulle avant le dernier coup : la faute est plus ancienne.
+  const older = await findSlip(oracle({ "4k3/8/8/4K3": 600 }, 0), lost, "win");
+  assert.equal(older.ply, 0);
+  const again = retake({ ...lost, slip: last });
+  assert.deepEqual([again.moves, again.slip, again.retakes], [["e5d5", "e8d7"], null, 1]);
+  // Un premier regard inquiet, démenti par le second : rien n'est annoncé.
+  let looks = 0;
+  const wavering = { evaluate: async () => ({ cp: looks++ ? 600 : 0, mate: null, best: "e5e6", winner: null }) };
+  assert.equal(await findSlip(wavering, kept, "win"), null);
+  assert.equal(looks, 2);
+});
+
+test("finales : un pat se reprend, une nulle voulue non", async () => {
+  const e = finale("mat-dame");
+  const sparring = { ...asSparring(e, []), fen: "7k/8/5K2/8/8/8/6Q1/8 w - - 0 1" };
+  const game = push(newGame({ sparring }), "g2g6", sparring);
+  assert.equal(game.reason, "objectif manqué : pat");
+  const open = await missedWin(oracle({}), game);
+  assert.deepEqual([open.result, open.finished, open.slip.ply, open.slip.why], [null, null, 0, "pat"]);
+  const held = { ...game, reason: "objectif atteint : pat" };
+  assert.equal(await missedWin(oracle({}), held), held);
+});
+
+test("finales : la partie s'arrête une fois le pion promu", async () => {
+  const e = finale("pion-gagner");
+  const start = "8/P7/8/8/8/1K6/8/6k1 w - - 0 1";
+  const game = { ...played(e, []), startFen: start };
+  assert.equal(await settled(oracle({}, 900), { ...game, moves: [] }, e), null);
+  assert.match(await settled(oracle({}, 900), { ...game, moves: ["a7a8q", "g1f2"] }, e), /grosse pièce/);
+  assert.equal(await settled(oracle({}, 0), { ...game, moves: ["a7a8q", "g1f2"] }, e), null);
+  assert.equal(await settled(oracle({}, 900), { ...game, moves: ["a7a8q", "g1f2"] }, finale("mat-dame")), null);
+});
+
+test("finales : l'adversaire évite de répéter et tend un piège", async () => {
+  const e = finale("pion-annuler");
+  const game = played(e, ["e7d7"]);
+  const from = boardOf(game).fen();
+  const engine = {
+    async scores(fen) {
+      if (fen === from) return ["d5c5", "d5e4", "e5e6"].map((move) => ({ move, cp: 0 }));
+      const trap = fen.includes(" b ") && fen.startsWith("8/3k4/4P3"); // deux réponses sur trois perdent
+      return [0, trap ? -900 : 0, trap ? -900 : 0].map((cp) => ({ move: "x", cp }));
+    },
+  };
+  assert.equal(await endgameReply(engine, game, "draw"), "e5e6");
+  assert.equal(await endgameReply({ scores: async () => [{ move: "e5e6", cp: 900 }, { move: "d5e4", cp: 0 }] }, game, "draw"), "e5e6");
+});
+
+test("finales : acquise du premier coup, à moitié après une reprise", () => {
+  const done = (id, more) => ({ sparring: id, moves: ["a", "b", "c"], result: "win", reason: "objectif atteint : pat", finished: DAY, ...more });
+  const games = [
+    done("mat-dame"),
+    done("mat-tour", { retakes: 1 }),
+    done("lucena", { result: "draw", reason: "objectif manqué : pat" }),
+    done("philidor", { moves: [] }),
+    { kind: "assess", result: "win", moves: ["a"], sparring: null, finished: 1 },
+  ];
+  const states = endgameStates(endgames, content.mastery, games);
+  assert.deepEqual(["mat-dame", "mat-tour", "lucena", "philidor"].map((id) => states.get(id).score), [1, 0.5, 0, null]);
+  assert.ok(states.get("mat-dame").mastered && !states.get("mat-tour").mastered);
+  assert.ok(states.get("mat-tour").card.due < states.get("mat-dame").card.due);
+  assert.equal(record("mat-dame", games), 2);
+  assert.equal(record("mat-tour", games), null);
+  assert.equal(nextEndgame(endgameStates(endgames, content.mastery, []), 600, DAY).lesson.id, "mat-deux-tours");
+  // Tout ce qui est du niveau est acquis : on passe à la suite.
+  const easy = endgames.filter((x) => x.low <= 700).map((x) => done(x.id));
+  assert.ok(nextEndgame(endgameStates(endgames, content.mastery, easy), 600, DAY).lesson.low > 700);
 });
