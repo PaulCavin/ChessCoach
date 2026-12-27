@@ -488,6 +488,21 @@ async function main() {
   assert.equal(await page.locator("main img").count(), 0, "un pseudo ne doit pas injecter de HTML");
   step("import Chess.com simulé");
 
+  // --- bilan de progression ---
+  await go("#/", "Mon parcours");
+  await page.getByRole("link", { name: "Mon bilan de progression" }).tap();
+  await page.getByRole("heading", { name: "Mon bilan de progression", level: 1 }).waitFor();
+  const elo = await page.evaluate(async () => (await (await import("./js/app.js")).currentEstimate()).elo);
+  assert.equal(await page.locator("#elo-value").innerText(), String(elo), "la courbe finit sur l'Elo de l'accueil");
+  await page.locator("#elo").focus();
+  await page.keyboard.press("Home");
+  await page.getByText("Niveau déclaré au départ").waitFor();
+  await page.getByText("Erreurs par phase de jeu").waitFor();
+  await shot("36-progression");
+  await page.locator(".bars a").first().tap();
+  await page.getByRole("heading", { name: "Rejouer mes erreurs", level: 1 }).waitFor();
+  step("bilan de progression");
+
   await go("#/settings", "Réglages");
   await shot("11-reglages");
   const [download] = await Promise.all([page.waitForEvent("download"), page.locator("#save").tap()]);

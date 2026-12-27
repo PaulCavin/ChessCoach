@@ -9,6 +9,7 @@ import { notation, notationDrill, notationLesson } from "./views/notation.js";
 import { gambits, opening, openings } from "./views/openings.js";
 import { photoGame, photos } from "./views/photos.js";
 import { board, setup } from "./views/play.js";
+import { progress } from "./views/progress.js";
 import { strategy, strategyLesson } from "./views/strategy.js";
 import { mistakes, tactics, train } from "./views/train.js";
 
@@ -17,6 +18,7 @@ const ROUTES = [
   [/^\/lesson\/([\w-]+)$/, "", lesson],
   [/^\/settings$/, "", settings],
   [/^\/about$/, "", about],
+  [/^\/progress$/, "", progress],
   [/^\/notation$/, "", notation],
   [/^\/notation\/drill\/(\w+)$/, "", notationDrill],
   [/^\/notation\/([\w-]+)$/, "", notationLesson],

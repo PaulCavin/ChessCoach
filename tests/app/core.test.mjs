@@ -6,12 +6,13 @@ import test from "node:test";
 import { criticalMoments, moveLosses } from "../../app/js/analysis.js";
 import { choose, chooseStyle, closest, positionKey, softChoice } from "../../app/js/bots.js";
 import { fromApi, fromPgn, parsePgn, recentGames, splitPgn } from "../../app/js/chesscom.js";
-import { classify } from "../../app/js/classify.js";
+import { classify, phaseOf } from "../../app/js/classify.js";
 import { parseInfo } from "../../app/js/engine.js";
 import { review } from "../../app/js/fsrs.js";
 import { drill, explainMove, nameChoices, toItem } from "../../app/js/notation.js";
 import { courseStates, lessonForTag, lessonStates, nextInCourse, nextLesson, openingStates, strategyKey } from "../../app/js/path.js";
-import { estimate } from "../../app/js/rating.js";
+import { estimate, history } from "../../app/js/rating.js";
+import { analysedGames, periods, phaseErrors, tagCounts, trend } from "../../app/js/progress.js";
 import { signature, started, whereabouts } from "../../app/js/resume.js";
 import { analyse, boardOf, legalCodes, newGame, opponentName, push, reply, unfinished } from "../../app/js/session.js";
 import { dueTags, mistakesOf, nextPuzzle, tagStates } from "../../app/js/training.js";
@@ -29,6 +30,43 @@ test("Elo : mêmes estimations que rating.py", () => {
   for (const { start, games, elo, low, high } of vectors.rating) {
     assert.deepEqual(estimate(games, start), { elo, low, high, games: games.length });
   }
+});
+
+test("bilan de progression : la courbe d'Elo passe par les mêmes chiffres que l'estimation", () => {
+  for (const { start, games } of vectors.rating) {
+    const curve = history(games, start);
+    assert.equal(curve.length, games.length + 1);
+    curve.forEach((point, i) => assert.deepEqual(point, estimate(games.slice(0, i), start)));
+  }
+});
+
+test("bilan de progression : phases de jeu", () => {
+  assert.equal(phaseOf(new Chess().fen()), "opening");
+  assert.equal(phaseOf("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 10"), "opening");
+  assert.equal(phaseOf("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 11"), "middlegame");
+  assert.equal(phaseOf("4k3/8/8/8/8/8/4P3/R3K3 w - - 0 5"), "endgame");
+});
+
+test("bilan de progression : deux périodes, et un écart annoncé seulement s'il dépasse le hasard", () => {
+  const moment = (tag, fen = new Chess().fen()) => ({ tag, fen });
+  const game = (ts, tags, more = {}) => ({ kind: "assess", finished: ts, color: "white", startFen: new Chess().fen(),
+    moves: ["e2e4", "e7e5", "g1f3"], report: { moments: tags.map((t) => moment(t)), blunders: tags.length }, ...more });
+  const games = Array.from({ length: 12 }, (_, i) => game(i, i < 6 ? ["hanging_piece", "hanging_piece"] : i === 6 ? ["missed_mate"] : []));
+  const list = analysedGames([...games, game(99, ["king_safety"], { kind: "sparring" }), game(98, [], { report: null })],
+    [{ played: -1, report: null }]);
+  assert.equal(list.length, 12);
+  const both = periods(list);
+  assert.deepEqual([both.recent.length, both.before.length], [6, 6]);
+  assert.deepEqual(tagCounts(both).map((t) => [t.tag, t.count, t.before, t.trend]), [
+    ["missed_mate", 1, 0, "same"],
+    ["hanging_piece", 0, 2, "down"],
+  ]);
+  assert.deepEqual(periods(list.slice(0, 9)).before, []);
+  assert.equal(trend(3, 5, 0, 0), null);
+  assert.equal(trend(20, 10, 5, 10), "up");
+  const [opening, middlegame] = phaseErrors(list);
+  assert.deepEqual([opening.moves, opening.count, opening.rate], [24, 13, 1300 / 24]);
+  assert.deepEqual([middlegame.moves, middlegame.rate], [0, null]);
 });
 
 test("révisions : mêmes cartes que fsrs.py", () => {
