@@ -390,13 +390,14 @@ async function main() {
   await page.getByText("À toi d'appliquer un plan.").waitFor();
   await page.getByText("À toi de jouer").waitFor();
   await tap(quiet.plans[0].moves[0].slice(0, 4));
-  await page.waitForFunction(async () => (await (await import("./js/db.js")).all("games")).at(-1).moves.length === 2);
+  await page.waitForFunction(() => document.querySelector("#moves").textContent.split(" ").length > 2); // le coach a répondu
   await shot("19-suite");
   assert.equal((await rows("games")).at(-1).kind, "opening");
   await go(`#/openings/${quiet.id}`, quiet.name);
   await page.getByRole("button", { name: "Reprendre la partie contre le coach" }).tap();
-  await page.getByText("À toi de jouer").waitFor();
-  assert.equal((await page.locator("#moves").innerText()).split(" ").length > 2, true);
+  // Le coach a pu être interrompu avant de répondre : sa réponse arrive alors à la reprise.
+  await page.waitForFunction(() => document.querySelector("#moves")?.textContent.split(" ").length > 2);
+  assert.match(await page.locator("#moves").innerText(), /^8\. h3 /);
   step("ouverture apprise, exercices et suite jouée");
   await go("#/openings", "Ouvertures");
   await page.locator(".switch").getByRole("link", { name: "Gambits" }).tap();
