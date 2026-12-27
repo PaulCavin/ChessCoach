@@ -3,6 +3,7 @@ import { asset, content } from "../app.js";
 import * as db from "../db.js";
 import { drill, toItem } from "../notation.js";
 import { courseStates, notationKey } from "../path.js";
+import { interrupted } from "../resume.js";
 import { esc, top } from "../ui.js";
 import { courseScreen, seconds } from "./lesson.js";
 
@@ -15,12 +16,12 @@ const DRILLS = {
 const course = () => asset("generated/notation.json");
 
 export async function notation() {
-  const [data, lessons, runs] = await Promise.all([content(), course(), db.all("runs")]);
+  const [data, lessons, runs, waiting] = await Promise.all([content(), course(), db.all("runs"), interrupted()]);
   const states = courseStates(lessons, notationKey, data.mastery, runs);
   const now = Date.now();
   const rows = lessons.map((x) => {
     const s = states.get(notationKey(x.id));
-    const label = !s.card ? "" : s.card.due <= now ? "à revoir" : s.mastered ? "acquise" : "à refaire";
+    const label = waiting.some((w) => w.key === notationKey(x.id)) ? "en cours" : !s.card ? "" : s.card.due <= now ? "à revoir" : s.mastered ? "acquise" : "à refaire";
     return `<li><a href="#/notation/${x.id}"><span class="st ${s.mastered ? "done" : s.card ? "part" : ""}">${s.mastered ? "✓" : ""}</span><span>${esc(x.title)}</span><small>${label}</small></a></li>`;
   });
   const drills = Object.entries(DRILLS).map(([kind, d]) => {

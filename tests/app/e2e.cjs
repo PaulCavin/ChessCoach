@@ -199,6 +199,62 @@ async function main() {
   await page.getByText("par réponse").waitFor();
   step("cours de notation");
 
+  // --- exercices interrompus : l'appli est fermée, puis rouverte sur l'accueil ---
+  const reopen = async (title, where) => {
+    await page.waitForTimeout(150);
+    await page.evaluate(() => (location.hash = "#/"));
+    await page.reload();
+    await page.getByRole("link", { name: `Continuer : ${title}` }).waitFor();
+    await page.getByText(where, { exact: true }).first().waitFor();
+  };
+  const back = async (title, where) => {
+    await page.getByRole("link", { name: `Continuer : ${title}` }).tap();
+    await page.getByRole("button", { name: `Reprendre (${where})` }).tap();
+  };
+  await go(`#/lesson/${lesson.id}`, lesson.title);
+  await page.locator("#start").tap();
+  await page.locator("#show").tap(); // premier exercice : une faute, gardée à la reprise
+  while (!(await page.locator("#next").count())) await page.locator("#show, #next").first().tap().catch(() => {});
+  await page.locator("#next").tap();
+  await page.getByText(`Exercice 2 sur ${lesson.items.length}`, { exact: true }).waitFor();
+  await reopen(lesson.title, `exercice 2 sur ${lesson.items.length}`);
+  await shot("34-continuer");
+  await page.getByRole("link", { name: `Continuer : ${lesson.title}` }).tap();
+  await page.getByRole("button", { name: "Recommencer du début" }).waitFor();
+  await shot("35-reprendre");
+  await page.locator("#resume").tap();
+  for (const [i, item] of lesson.items.entries()) {
+    if (!i) continue;
+    await page.getByText(`Exercice ${i + 1} sur ${lesson.items.length}`, { exact: true }).waitFor();
+    for (const s of item.steps.filter((x) => x.user)) {
+      await page.locator("#show").waitFor();
+      await page.waitForTimeout(50);
+      await tap(s.move.slice(0, -1).slice(0, 5));
+    }
+    await page.locator("#next").tap();
+  }
+  await page.getByText(`${lesson.items.length - 1} sur ${lesson.items.length} du premier coup`).waitFor();
+  await page.getByText("Prochaine révision").waitFor();
+  await go("#/", "Mon parcours");
+  assert.equal(await page.getByText("Continuer :").count(), 0, "une leçon finie n'est plus à reprendre");
+
+  await go("#/notation/drill/play", "Jouer le coup annoncé");
+  await page.locator("#start").tap();
+  await page.locator("#show").tap();
+  await page.locator("#next").tap();
+  await page.getByText("Exercice 2 sur 10", { exact: true }).waitFor();
+  const drawn = await page.locator("#panel .big").innerText();
+  await reopen("Jouer le coup annoncé", "exercice 2 sur 10");
+  await back("Jouer le coup annoncé", "exercice 2 sur 10");
+  assert.equal(await page.locator("#panel .big").innerText(), drawn, "les mêmes coups tirés au hasard");
+  for (let i = 1; i < 10; i++) {
+    await page.locator("#show").tap();
+    await page.locator("#next").tap();
+  }
+  await page.getByText("0 sur 10 du premier coup").waitFor();
+  await page.getByText("Prochaine révision").waitFor();
+  step("exercices interrompus puis repris");
+
   // --- cours de stratégie ---
   const plans = await page.evaluate(async () => (await import("./js/app.js")).asset("generated/strategy.json"));
   await go("#/strategy", "Stratégie avec Capablanca");
@@ -220,6 +276,15 @@ async function main() {
           await tap(s.near[0].slice(0, -1));
           await page.getByText("est aussi bon, selon Stockfish").waitFor();
           await shot("30-aussi-bon");
+        }
+        if (id === "menace" && n === 0 && i === 2) {
+          // Au milieu d'une partie guidée : retour au même coup.
+          const total = item.steps.filter((x) => x.user).length;
+          await reopen(x.title, x.items.length > 1 ? `exercice 1 sur ${x.items.length}` : `coup 2 sur ${total}`);
+          await page.getByRole("link", { name: `Continuer : ${x.title}` }).tap();
+          await page.locator("#resume").tap();
+          await page.locator("#show").waitFor();
+          await page.waitForTimeout(50);
         }
         if (id === "toutes-les-pieces" && n === 1) await shot("31-trouver-mieux");
         await tap(s.move.slice(0, -1));
@@ -304,13 +369,19 @@ async function main() {
   await shot("18-ligne");
   await watch();
   await page.getByRole("button", { name: "La jouer" }).tap();
+  await page.locator("#show").tap();
+  await page.waitForTimeout(700);
+  await go("#/openings", "Ouvertures");
+  await page.locator(`a[href="#/openings/${quiet.id}"]`).first().tap();
+  await page.getByRole("button", { name: /^Reprendre \(coup 2 sur/ }).waitFor();
+  await page.getByRole("button", { name: "Recommencer du début" }).tap();
   await playItems([quiet.lines[0]]);
   const own = quiet.lines[0].steps.filter((s) => s.user).length;
   await page.getByText(`${own} sur ${own} du premier coup`).waitFor();
   await page.getByText("Prochaine révision").waitFor();
   await page.getByRole("button", { name: "Retour à l'ouverture" }).tap();
   if (quiet.exercises.length) {
-    await page.locator("#drill").tap();
+    await page.locator("[data-drill]").tap();
     await playItems(quiet.exercises);
     await page.getByText(`${quiet.exercises.length} sur ${quiet.exercises.length} du premier coup`).waitFor();
     await page.getByRole("button", { name: "Retour à l'ouverture" }).tap();
@@ -322,6 +393,10 @@ async function main() {
   await page.waitForFunction(async () => (await (await import("./js/db.js")).all("games")).at(-1).moves.length === 2);
   await shot("19-suite");
   assert.equal((await rows("games")).at(-1).kind, "opening");
+  await go(`#/openings/${quiet.id}`, quiet.name);
+  await page.getByRole("button", { name: "Reprendre la partie contre le coach" }).tap();
+  await page.getByText("À toi de jouer").waitFor();
+  assert.equal((await page.locator("#moves").innerText()).split(" ").length > 2, true);
   step("ouverture apprise, exercices et suite jouée");
   await go("#/openings", "Ouvertures");
   await page.locator(".switch").getByRole("link", { name: "Gambits" }).tap();

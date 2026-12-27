@@ -798,3 +798,19 @@ blanc ou noir. L'erreur vient d'un roi qui dépasse sur la case de derrière. Ce
 
 **Limite.** Un seul jeu réel, quatre photos. À craindre encore : pièces blanches sur cases claires de même teinte,
 reflets, vues rasantes, photos recadrées.
+
+## D-025 — Reprendre un exercice interrompu (2026-12-27, demande de l'utilisateur)
+
+**Demande.** Quitter un exercice obligeait à le refaire depuis le début.
+
+**Choix.**
+- `app/js/resume.js` note l'avancée à chaque coup, sans bouton : exercice, coup, fautes déjà faites, commentaire affiché.
+  Le score final reste donc juste. Rien n'est noté avant la première réponse.
+- L'accueil propose « Continuer » ; la leçon propose « Reprendre » ou « Recommencer du début ». L'ancienne avancée n'est
+  remplacée qu'à la première réponse du nouveau passage, et effacée à la fin.
+- Vaut pour les leçons, la notation, la stratégie, les ouvertures et les gambits. Un tirage au hasard est gardé avec ses
+  questions. « Voir la ligne commentée », sans question, n'est pas noté.
+- Les parties d'entraînement étaient déjà enregistrées, mais leur bouton en créait une nouvelle : il rouvre maintenant la
+  partie non terminée.
+- Stockage dans `kv`, sous `resume:` suivi de la clé du passage. Ni la structure de la base ni les formats existants ne
+  changent, et la sauvegarde l'emporte. Une empreinte du contenu écarte une avancée dont la leçon a changé depuis.
