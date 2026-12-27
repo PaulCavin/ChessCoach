@@ -3,10 +3,12 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fromFen, placement } from "../../../app/js/moves.js";
+import { catalogue, fromHere } from "../../../app/js/known.js";
 import { boardAt, START } from "../../../app/js/photo-game.js";
 import { findLines, positions } from "../../../app/js/reconstruct.js";
 import { Photo, refineCorners } from "../../../app/js/vision.js";
 
+const catalog = catalogue(JSON.parse(readFileSync(new URL("../../../app/generated/openings.json", import.meta.url))));
 const [dir, only] = process.argv.slice(2);
 const cases = JSON.parse(readFileSync(`${dir}/mesure.json`));
 const wanted = only ? only.split(",").map(Number) : [...cases.keys()];
@@ -27,7 +29,7 @@ for (const g of wanted) {
     const placed = refineCorners(image, corners.map(([x, y]) => [x + finger(), y + finger()]), fromFen(fen).b).corners;
     const photo = new Photo(image, placed);
     photo.read(fromFen(fen).b);
-    const { lines } = await findLines(photo, fen);
+    const { lines } = await findLines(photo, fen, { book: fromHere(catalog, fen) });
     const found = positions(lines).map(placement);
     const played = cases[g].moves.slice(done, moves).join();
     count.photos++;

@@ -1,11 +1,13 @@
 // Reconstituer une partie jouée sur un vrai échiquier (D-024) : photos, coins, position lue, questions, suite.
 import { boardInput, lastHl, renderBoard, setFlip, squareAt, uciSq } from "../../generated/board.js";
-import { engine } from "../app.js";
+import { engine, openingsData } from "../app.js";
 import * as db from "../db.js";
-import { placement } from "../moves.js";
+import { catalogue, fromHere } from "../known.js";
+import { placement, squareName } from "../moves.js";
 import { boardAt, isPhotoGame, movesOf, newPhotoGame, savePhotoGame, squaresOf, START, startFrom } from "../photo-game.js";
-import { certain, findLines, following, linesTo, positions } from "../reconstruct.js";
+import { certain, findLines, following, positions } from "../reconstruct.js";
 import { legalCodes } from "../session.js";
+import { canReach, decisive, losses, reachable, SAMPLE, solve } from "../solve.js";
 import { $, BOARD, day, errorCard, esc, fr, on, pawns, plural, refresh, RESULT, top } from "../ui.js";
 import { Photo, refineCorners, validCorners } from "../vision.js";
 
@@ -14,6 +16,8 @@ const TOO_FAR = 1; // la photo, lue sans les règles, ressemble nettement plus �
 const FLAT = 6; // contraste sous lequel aucun damier n'est visible entre les coins
 const LABELS = ["a1", "h1", "h8", "a8"];
 const NAMES = ["", "pion", "cavalier", "fou", "tour", "dame", "roi"];
+const FEW = 4; // jusqu'à ce nombre de suites, on demande directement les coups
+const she = (piece) => [4, 5].includes(piece & 7);
 
 export async function photos() {
   const all = (await db.all("imported")).filter(isPhotoGame).sort((a, b) => b.played - a.played);
@@ -86,6 +90,9 @@ function session(initial, alive) {
   setFlip(game.color === "black");
 
   const fen = () => boardAt(startFen, moves).fen();
+  let catalog = null;
+  /** Ouvertures et gambits connus qui peuvent suivre la position actuelle. */
+  const known = async (from = fen()) => fromHere((catalog ||= catalogue(await openingsData())), from);
   const say = (html) => (panel.innerHTML = html);
   const show = (what = null) => {
     shown = what;
@@ -351,7 +358,7 @@ ${
       const bar = document.getElementById("done");
       if (bar) bar.style.width = `${Math.min(96, 50 * pass + 6 * depth)}%`;
     };
-    const found = await findLines(photo, fen(), { alive, onProgress });
+    const found = await findLines(photo, fen(), { alive, onProgress, book: await known() });
     if (!found || !alive()) return;
     const [best] = found.lines;
     if (photo.score(seen) - photo.score(best.b) > TOO_FAR) return lost(seen);
@@ -382,24 +389,62 @@ ${options.length > 1 ? `<div class="row">${options.map((_, i) => `<button class=
 ${sure.length ? `<p class="muted">Coups retrouvés : ${esc(text(startFen, [...moves, ...sure], moves.length))}</p>` : ""}
 <div class="row"><button class="btn main" id="yes">${options.length > 1 ? `C'est la position ${index + 1}` : "C'est bien ça"}</button><button class="btn" id="fix">Corriger</button><button class="btn" id="corners">Replacer les coins</button></div>`);
     for (const button of panel.querySelectorAll("[data-pos]")) button.onclick = () => confirm(lines, +button.dataset.pos);
-    on("yes", () => attempt(() => ask(lines.filter((l) => l.b.join() === b.join()), b)));
+    on("yes", () => attempt(() => follow(lines.filter((l) => l.b.join() === b.join()), b)));
     on("fix", () => edit(b));
     on("corners", () => frame());
   }
 
-  /** Trop de coups entre deux photos, ou photo mal lue. */
+  /** Beaucoup de coups depuis la dernière photo : on demande les pièces que la photo ne dit pas, puis les prises. */
   function lost(seen) {
-    compare();
     const before = squaresOf(fen());
-    show({ b: seen, hl: doubtful(seen, [before]) });
-    say(`<p><b>Je ne retrouve pas les coups jusqu'à cette photo.</b> Il s'en est peut-être joué trop. Voici ce que je lis ; en orange, ce qui a changé.</p>
-<div class="row"><button class="btn main" id="fix">Vérifier la position</button><button class="btn" id="hand">Jouer les coups manquants</button><button class="btn" id="restart">Repartir de cette photo</button><button class="btn" id="corners">Replacer les coins</button><button class="btn" id="skip">Passer cette photo</button></div>
-<p class="muted">« Repartir de cette photo » garde les coups déjà trouvés et ouvre une nouvelle partie qui commence ici.</p>`);
-    on("restart", () => attempt(() => restart(seen)));
-    on("fix", () => edit(seen));
-    on("hand", () => byHand({ hint: "Joue les coups manquants, puis je relis ta photo.", end: "Relire la photo", then: read }));
-    on("corners", () => frame());
-    on("skip", nextPhoto);
+    const now = Uint8Array.from(seen);
+    const fresh = [...now.keys()].filter((s) => now[s] && (!before[s] || before[s] >> 3 !== now[s] >> 3));
+    const next = (open) => {
+      // Pièces du camp qui ne sont pas encore retrouvées, et qui ont pu venir sur la case.
+      const choices = (s) => {
+        const side = now[s] >> 3;
+        const free = [];
+        for (let piece = 8 * side + 1; piece < 8 * side + 7; piece++) {
+          const from = [...before.keys()].filter((x) => before[x] === piece);
+          const placed = [...now.keys()].filter((x) => now[x] === piece && !open.includes(x)).length;
+          if (placed < from.length && from.some((x) => canReach(piece, x, s)) && !((piece & 7) === 1 && [0, 7].includes(s >> 3))) free.push(piece);
+        }
+        return free;
+      };
+      const waiting = open.map((s) => [s, choices(s)]).sort((a, b) => a[1].length - b[1].length);
+      if (!waiting.length) return check(now);
+      const [s, free] = waiting[0];
+      const rest = open.filter((x) => x !== s);
+      const set = (piece) => {
+        now[s] = piece;
+        next(rest);
+      };
+      if (free.length === 1) return set(free[0]);
+      compare();
+      show({ b: now.map((p, x) => (open.includes(x) ? 0 : p)), hl: [[s & 7, s >> 3, "#e89b3c"], ...rest.map((x) => [x & 7, x >> 3, "#7fb3e5"])] });
+      say(`<p><b>Quelle pièce ${now[s] >> 3 ? "noire" : "blanche"} est en ${squareName(s)} ?</b> C'est la case orange.</p>
+<div class="palette">${free.reverse().map((p) => pieceKey(p)).join("")}</div>
+<p class="muted">Il s'est joué beaucoup de coups depuis la position précédente : tes réponses m'aident à les retrouver.</p>
+<details><summary class="muted">La photo est mal lue, ou autre chose</summary><div class="row"><button class="btn" id="fix">Corriger la position</button><button class="btn" id="corners">Replacer les coins</button><button class="btn" id="hand">Jouer les coups manquants</button><button class="btn" id="restart">Repartir de cette photo</button><button class="btn" id="skip">Passer cette photo</button></div>
+<p class="muted">« Repartir de cette photo » garde les coups déjà trouvés et ouvre une nouvelle partie qui commence ici.</p></details>`);
+      for (const button of panel.querySelectorAll("[data-piece]")) button.onclick = () => set(+button.dataset.piece);
+      on("restart", () => attempt(() => restart(seen)));
+      on("fix", () => edit(now));
+      on("hand", () => byHand({ hint: "Joue les coups manquants, puis je relis ta photo.", end: "Relire la photo", then: read }));
+      on("corners", () => frame());
+      on("skip", nextPhoto);
+    };
+    next(fresh);
+  }
+
+  /** Une seule case fausse, et aucune suite ne mène à la position : le joueur la vérifie avant la longue recherche. */
+  function check(b) {
+    compare();
+    show({ b, hl: doubtful(b, [squaresOf(fen())]) });
+    say(`<p><b>Est-ce bien la position de ta photo ?</b> En orange, ce qui a changé. Compte les pions : une case mal lue suffit à me tromper.</p>
+<div class="row"><button class="btn main" id="yes">Oui, cherche les coups</button><button class="btn" id="fix">Corriger</button></div>`);
+    on("yes", () => attempt(() => settle(b)));
+    on("fix", () => edit(b));
   }
 
   /** Les coups d'avant sont perdus : la photo devient le début d'une nouvelle partie, contre le même adversaire. */
@@ -430,6 +475,8 @@ ${sure.length ? `<p class="muted">Coups retrouvés : ${esc(text(startFen, [...mo
     box.innerHTML = `<p><b>${verdict}</b> Meilleur coup ${board.turn() === "w" ? "blanc" : "noir"} : <b class="ok">${esc(fr(board.move(result.best).san))}</b>.</p>`;
   }
 
+  const pieceKey = (code, on = false) => `<button class="piece" data-piece="${code}" aria-pressed="${on}" aria-label="${code ? `${NAMES[code & 7]} ${code >> 3 ? "noir" : "blanc"}${she(code) ? (code >> 3 ? "e" : "he") : ""}` : "Vider la case"}">${code ? `<svg viewBox="0 0 45 45"><use href="#${code >> 3 ? "b" : "w"}${" pnbrqk"[code & 7]}" width="45" height="45"/></svg>` : "✕"}</button>`;
+
   /** Correction case par case : on choisit une pièce, puis on touche les cases. */
   function edit(b, { start = false } = {}) {
     compare();
@@ -437,7 +484,7 @@ ${sure.length ? `<p class="muted">Coups retrouvés : ${esc(text(startFen, [...mo
     let piece = 0;
     const paint = () => {
       show({ b: now });
-      const key = (code) => `<button class="piece" data-piece="${code}" aria-pressed="${code === piece}" aria-label="${code ? `${NAMES[code & 7]} ${code >> 3 ? "noir" : "blanc"}${[4, 5].includes(code & 7) ? (code >> 3 ? "e" : "he") : ""}` : "Vider la case"}">${code ? `<svg viewBox="0 0 45 45"><use href="#${code >> 3 ? "b" : "w"}${" pnbrqk"[code & 7]}" width="45" height="45"/></svg>` : "✕"}</button>`;
+      const key = (code) => pieceKey(code, code === piece);
       say(`<p><b>${start ? "Position de départ." : "Corrige la position."}</b> Choisis une pièce, puis touche ses cases.${start ? " Vérifie le type des pièces : je vois mal lequel c'est." : ""}</p>
 <div class="palette">${[6, 5, 4, 3, 2, 1, 0, 14, 13, 12, 11, 10, 9].map(key).join("")}</div>
 ${start ? '<label>C\'est aux<select id="turn"><option value="w">blancs de jouer</option><option value="b">noirs de jouer</option></select></label>' : ""}
@@ -453,7 +500,7 @@ ${start ? '<label>C\'est aux<select id="turn"><option value="w">blancs de jouer<
         };
       }
       on("corners", () => frame());
-      on("ok", start ? begin : () => attempt(reach, () => edit(now)));
+      on("ok", start ? begin : () => attempt(() => settle(now), () => edit(now)));
     };
     let turn = "w";
     const begin = async () => {
@@ -469,13 +516,6 @@ ${start ? '<label>C\'est aux<select id="turn"><option value="w">blancs de jouer<
         else home('<p class="ok">Position de départ enregistrée.</p>');
       });
     };
-    const reach = async () => {
-      say('<p class="muted">Recherche des coups jusqu\'à cette position…</p>');
-      const lines = await linesTo(now, fen(), { alive });
-      if (!lines || !alive()) return;
-      if (lines.length) await ask(lines, now);
-      else towards(now, "Je ne trouve pas de suite de coups légaux assez courte jusqu'à cette position.");
-    };
     paint();
     mode({
       tap(s) {
@@ -487,9 +527,107 @@ ${start ? '<label>C\'est aux<select id="turn"><option value="w">blancs de jouer<
 
   // --- questions sur les coups ------------------------------------------------------------------------------------
 
+  /** Suites de coups jusqu'à `target`, avec une barre d'avancement. */
+  async function search(target, facts = [], from = fen()) {
+    say('<p class="muted">Recherche des coups jusqu\'à cette position…</p><div class="bar"><i id="done" style="width:4%"></i></div>');
+    const onProgress = (part) => {
+      const bar = document.getElementById("done");
+      if (bar) bar.style.width = `${Math.max(4, 100 * part)}%`;
+    };
+    const lines = await solve(target, from, { facts, alive, onProgress, book: await known(from) });
+    return alive() ? lines : null;
+  }
+
+  /** Nom de l'ouverture ou du gambit, si cette suite est connue. */
+  const named = async (line) => (await known()).find((k) => line.moves.every((m, i) => k.moves[i] === m))?.name;
+
+  /** Position confirmée : peu de suites, on demande les coups ; sinon on cherche ce qui les départage le mieux. */
+  async function follow(lines, target) {
+    const few = lines.length <= FEW;
+    if (few && lines[0].moves.length <= 6) return ask(lines, target);
+    for (const line of lines) if (await named(line)) return propose(lines, line, target);
+    return few ? ask(lines, target) : settle(target);
+  }
+
+  /**
+   * La position est sûre, pas les coups. On demande d'abord où les pièces perdues ont été prises : une réponse suffit
+   * souvent à écarter presque tout. `asked` : pièces déjà demandées. `doubt` : le joueur a refusé la suite proposée.
+   */
+  async function settle(target, { facts = [], asked = [], doubt = false } = {}) {
+    if (!reachable(target, fen())) return towards(target, "Il s'est joué trop de coups depuis la position précédente, ou une pièce est mal placée.");
+    const lines = await search(target, facts);
+    if (!lines) return;
+    if (!doubt) for (const line of lines) if (line.moves.length > 2 && (await named(line))) return propose(lines, line, target, { facts, asked });
+    const question = decisive(lines, losses(squaresOf(fen()), target), asked, doubt);
+    if (question) return where(question, target, { facts, asked, doubt });
+    if (!lines.length) return towards(target, "Je ne trouve pas de suite de coups légaux jusqu'à cette position.");
+    if (lines.length <= FEW || doubt) return ask(lines, target, [], [], facts);
+    return propose(lines, lines[0], target, { facts, asked });
+  }
+
+  /** « Sur quelle case as-tu perdu ton fou ? » : par un bouton, ou en touchant l'échiquier. */
+  function where({ piece, count, options }, target, { facts, asked, doubt }) {
+    full();
+    $("#shot").hidden = true;
+    $("#play").hidden = false;
+    const mine = piece >> 3 === (game.color === "black" ? 1 : 0);
+    const what = count > 1 ? `${count} ${NAMES[piece & 7]}s` : `${she(piece) ? "une" : "un"} ${NAMES[piece & 7]}`;
+    const own = (piece & 7) === 5 && count === 1 ? (mine ? "ta dame" : "sa dame") : what;
+    const label = (takes) => takes.map((t) => `${squareName(t.at)}, pris${she(piece) ? "e" : ""} par ${{ 4: "la tour", 5: "la dame", 6: "le roi" }[t.by & 7] || `un ${NAMES[t.by & 7]}`}`).join(" ; ");
+    const shortlist = options.slice(0, 5);
+    const answer = (takes) => attempt(() => settle(target, { facts: [...facts, ...takes.map(({ at, by }) => ({ piece, at, by }))], asked: [...asked, piece], doubt }));
+    const touched = [];
+    show({ b: target });
+    say(`<p><b>Sur quelle${count > 1 ? "s cases" : " case"} ${mine ? "as-tu" : "ton adversaire a-t-il"} perdu ${own} ?</b></p>
+${shortlist.length ? `<div class="row">${shortlist.map((o, i) => `<button class="btn" data-take="${i}">${label(o)}</button>`).join("")}</div>` : ""}
+<div class="row"><button class="btn" id="guess">Je ne sais plus</button></div>
+<p class="muted">${shortlist.length ? "Si c'était ailleurs, touche" : "Touche"} ${count > 1 ? `les ${count} cases` : "la case"} sur l'échiquier. Cette réponse écarte beaucoup de suites de coups.</p>`);
+    for (const button of panel.querySelectorAll("[data-take]")) button.onclick = () => answer(shortlist[+button.dataset.take]);
+    on("guess", () => answer([]));
+    mode({
+      tap(s) {
+        touched.push({ at: s });
+        show({ b: target, hl: touched.map(({ at }) => [at & 7, at >> 3, "#e89b3c"]) });
+        if (touched.length === count) answer(touched);
+      },
+    });
+  }
+
+  /** La suite la plus vraisemblable, à accepter d'un coup. */
+  async function propose(lines, line, target, state = {}) {
+    const name = await named(line);
+    if (!alive()) return;
+    full();
+    mode();
+    $("#shot").hidden = true;
+    $("#play").hidden = false;
+    show({ b: target });
+    say(`<p><b>${name ? `Je reconnais une suite connue : ${esc(name)}.` : "Voici la suite la plus logique."}</b> Est-ce bien ce qui s'est joué ?</p>
+<p>${esc(text(startFen, [...moves, ...line.moves], moves.length))}</p>
+<div class="row"><button class="btn main" id="yes">Oui, c'est ça</button><button class="btn" id="no">Non, pose-moi des questions</button><button class="btn" id="guess">Je ne sais plus</button></div>
+<p class="muted">« Je ne sais plus » garde ces coups, et le bilan te rappellera lesquels sont devinés.</p>`);
+    on("yes", () => attempt(() => ask([line], target)));
+    on("no", () => attempt(() => settle(target, { ...state, doubt: true })));
+    on("guess", () =>
+      attempt(() => {
+        const unsure = line.moves.map((_, i) => i).filter((i) => certain(following(lines, line.moves.slice(0, i))).moves.length <= i);
+        return ask([line], target, [], unsure);
+      }),
+    );
+  }
+
   /** La position est sûre ; reste l'ordre des coups. `known` : début de la suite, `unsure` : coups devinés. */
-  async function ask(lines, target, known = [], unsure = []) {
-    const left = following(lines, known);
+  async function ask(lines, target, known = [], unsure = [], facts = null) {
+    let left = following(lines, known);
+    // Peu de suites restent parmi celles qui ont été gardées : d'ici, la recherche peut maintenant les trouver toutes.
+    if (facts && known.length && left.length < SAMPLE / 5 && left[0].moves.length - known.length > 2) {
+      const made = left[0].takes.filter((t) => t.ply <= known.length);
+      const todo = facts.filter((f) => !made.some((t) => t.piece === f.piece && t.at === f.at));
+      const more = await search(target, todo, boardAt(startFen, [...moves, ...known]).fen());
+      if (!more) return;
+      if (more.length) lines = left = more.map((l) => ({ ...l, moves: [...known, ...l.moves] }));
+      facts = more.length < SAMPLE ? null : todo;
+    }
     const { moves: sure, options } = certain(left);
     if (!options.length) {
       await add(sure, unsure);
@@ -514,7 +652,7 @@ ${start ? '<label>C\'est aux<select id="turn"><option value="w">blancs de jouer<
 <div class="row"><button class="btn" id="other">Un autre coup</button><button class="btn" id="guess">Je ne sais plus</button></div>
 <p class="muted">Plusieurs ordres de coups mènent à la même photo. « Je ne sais plus » garde les coups les plus logiques et le bilan te le rappellera.</p>`);
     for (const button of panel.querySelectorAll("[data-uci]")) {
-      button.onclick = () => attempt(() => ask(lines, target, [...sure, button.dataset.uci], unsure));
+      button.onclick = () => attempt(() => ask(lines, target, [...sure, button.dataset.uci], unsure, facts));
     }
     on("other", () =>
       attempt(async () => {
@@ -547,10 +685,9 @@ ${start ? '<label>C\'est aux<select id="turn"><option value="w">blancs de jouer<
   /** Quelques coups joués à la main, puis la recherche reprend jusqu'à la position `target`. */
   function towards(target, problem = "") {
     const then = async () => {
-      say('<p class="muted">Recherche de la suite…</p>');
-      const lines = await linesTo(target, fen(), { alive });
-      if (!lines || !alive()) return;
-      if (lines.length) await ask(lines, target);
+      const lines = await search(target);
+      if (!lines) return;
+      if (lines.length) await follow(lines, target);
       else towards(target, "Toujours pas de suite jusqu'à ta photo. Joue encore un coup.");
     };
     byHand({ hint: "Joue le coup suivant, puis je cherche la suite jusqu'à ta photo.", end: "Chercher la suite", then, problem });
