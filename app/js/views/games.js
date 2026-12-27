@@ -3,6 +3,7 @@ import { renderBoard, setFlip } from "../../generated/board.js";
 import { content, currentEstimate, report } from "../app.js";
 import { fromPgn, parsePgn, recentGames, splitPgn } from "../chesscom.js";
 import * as db from "../db.js";
+import { isPhotoGame } from "../photo-game.js";
 import { boardOf } from "../session.js";
 import { $, BOARD, day, errorCard, esc, on, plural, refresh, RESULT, top } from "../ui.js";
 import { showReport } from "./report.js";
@@ -38,6 +39,8 @@ export async function games() {
 <input type="file" id="file" accept=".pgn,.txt,text/plain,application/x-chess-pgn" aria-label="Fichier PGN" style="margin-top:8px;max-width:100%">
 <label>Si ton pseudo n'est pas dans le texte, tu avais<select id="side"><option value="white">les blancs</option><option value="black">les noirs</option></select></label>
 <div class="row"><button class="btn" id="paste">Ajouter</button></div></details></div>
+<div class="card"><b>Une partie sur un vrai échiquier</b><p class="muted">Prends l'échiquier en photo de temps en temps : l'appli retrouve les coups, puis t'explique tes erreurs.</p>
+<div class="row"><a class="btn" href="#/photos">Reconstituer avec des photos</a></div></div>
 ${
   waiting.length
     ? `<div class="card"><b>${plural(waiting.length, "partie")} à analyser</b><p class="muted">Stockfish tourne sur ton téléphone. Garde l'appli ouverte pendant l'analyse.</p>
@@ -128,13 +131,14 @@ export async function gameReport(url) {
   const [data, game, est] = await Promise.all([content(), db.get("imported", url), currentEstimate()]);
   if (!game) throw new Error("cette partie n'est pas dans l'appli");
   const link = /^https:\/\//.test(game.url) ? `<p><a href="${esc(game.url)}" target="_blank" rel="noopener">Voir la partie en ligne</a></p>` : "";
+  const more = isPhotoGame(game) ? `<div class="row"><a class="btn" href="#/photos/${game.url}">Ajouter la suite ou corriger</a></div>` : "";
   return {
     html: `${top(`Contre ${game.opponent}`, "#/games")}${BOARD}
-<div class="card panel"><p class="muted">${game.result ? RESULT[game.result] : "Partie"}, ${day(game.played)}</p><div id="report" aria-live="polite"></div></div>${link}`,
+<div class="card panel"><p class="muted">${game.result ? RESULT[game.result] : "Partie"}, ${day(game.played)}</p><div id="report" aria-live="polite"></div></div>${more}${link}`,
     ready(alive) {
       setFlip(game.color === "black");
       $("#bsq").innerHTML = renderBoard(boardOf(parsePgn(game.pgn)).fen(), {});
-      showReport($("#report"), { store: "imported", key: game.url, data, elo: est.elo, alive });
+      showReport($("#report"), { store: "imported", key: game.url, data, elo: est.elo, alive, doubts: game.photo?.doubts });
     },
   };
 }
