@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fromFen, legal, placement, uciOfMove } from "../../app/js/moves.js";
 import { boardAt, START, startFrom } from "../../app/js/photo-game.js";
-import { certain, findLines, following, linesTo, positions } from "../../app/js/reconstruct.js";
+import { catalogue, fromHere } from "../../app/js/known.js";
+import { certain, findLines, following, positions } from "../../app/js/reconstruct.js";
+import { canReach, decisive, losses, reachable, solve } from "../../app/js/solve.js";
 import { camera, homography, Photo, project, refineCorners, validCorners } from "../../app/js/vision.js";
 import { Chess } from "../../app/vendor/chess.js";
 
@@ -117,13 +119,63 @@ test("position corrigée à la main : suites exactes, ou aucune", async () => {
     const { moves } = games[g];
     const start = boardAt(START, moves.slice(0, from)).fen();
     const target = fromFen(boardAt(START, moves.slice(0, to)).fen()).b;
-    const lines = await linesTo(target, start);
+    const lines = await solve(target, start);
     assert.ok(lines.length > 0);
     for (const l of lines) assert.equal(placement(fromFen(boardAt(start, l.moves).fen()).b), placement(target));
   }
-  assert.deepEqual((await linesTo(fromFen(START).b, START)).map((l) => l.moves), [[]]);
+  assert.deepEqual((await solve(fromFen(START).b, START)).map((l) => l.moves), [[]]);
   const impossible = fromFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1Q w - - 0 1").b;
-  assert.equal((await linesTo(impossible, START)).length, 0);
+  assert.equal((await solve(impossible, START)).length, 0);
+  assert.ok(!reachable(impossible, START));
+});
+
+// Partie de l'utilisateur, photographiée une seule fois après ces 15 demi-coups.
+const TENNISON = "e2e4 d7d5 g1f3 d5e4 f3g5 g8f6 d2d3 e4d3 f1d3 h7h6 g5f7 e8f7 d3g6 f7g6 d1d8".split(" ");
+const at = (name) => name.charCodeAt(0) - 97 + 8 * (name[1] - 1);
+const target = fromFen(boardAt(START, TENNISON).fen()).b;
+
+test("gambit plein de prises : une suite est trouvée, et les réponses sur les prises sont respectées", async () => {
+  assert.ok(reachable(target, START));
+  const lost = losses(fromFen(START).b, target);
+  assert.deepEqual(lost, [{ piece: 1, count: 2 }, { piece: 2, count: 1 }, { piece: 3, count: 1 }, { piece: 9, count: 2 }, { piece: 13, count: 1 }]);
+  const lines = await solve(target, START);
+  assert.ok(lines.length > 0);
+  for (const l of lines) assert.equal(placement(fromFen(boardAt(START, l.moves).fen()).b), placement(target));
+  const facts = [{ piece: 3, at: at("g6"), by: 14 }, { piece: 2, at: at("f7") }];
+  const sure = await solve(target, START, { facts });
+  assert.ok(sure.length > 0);
+  for (const { takes } of sure) {
+    assert.deepEqual(takes.filter((t) => t.piece === 3).map(({ at: square, by }) => [square, by]), [[at("g6"), 14]]);
+    assert.deepEqual(takes.filter((t) => t.piece === 2).map((t) => t.at), [at("f7")]);
+  }
+  const known = await solve(target, START, { book: [{ moves: TENNISON }] });
+  assert.ok(known.some((l) => l.moves.join() === TENNISON.join()), "la suite connue est parmi les réponses");
+});
+
+test("question décisive : la prise qui départage le mieux, jamais deux fois la même", () => {
+  const line = (...takes) => ({ takes: takes.map(([piece, square, by]) => ({ piece, at: at(square), by })) });
+  const lines = [line([3, "f7", 14], [13, "d8", 5]), line([3, "g6", 14], [13, "d8", 5]), line([3, "g6", 14], [13, "d8", 5])];
+  const lost = [{ piece: 3, count: 1 }, { piece: 13, count: 1 }];
+  const question = decisive(lines, lost);
+  assert.equal(question.piece, 3);
+  assert.deepEqual(question.options.map(([t]) => t.at), [at("g6"), at("f7")]);
+  assert.equal(decisive(lines, lost, [3]), null, "la dame est toujours prise en d8");
+  assert.equal(decisive(lines, lost, [3], true).piece, 13, "sauf si le joueur a refusé la suite");
+  assert.equal(decisive([], lost).piece, 13);
+  assert.ok(canReach(3, at("f1"), at("g6")) && !canReach(3, at("f1"), at("d8")) && !canReach(1, at("e4"), at("e3")));
+});
+
+test("suites connues : coups légaux, reconnues d'après une seule photo", async () => {
+  const catalog = catalogue(JSON.parse(readFileSync(new URL("../../app/generated/openings.json", import.meta.url))));
+  assert.ok(catalog.length > 60);
+  const book = fromHere(catalog, START);
+  assert.ok(book.some((k) => k.name === "Gambit Tennison" && k.moves.join() === TENNISON.join()));
+  assert.equal(fromHere(catalog, boardAt(START, TENNISON.slice(0, 5)).fen())[0].moves[0], TENNISON[5]);
+  const { image, corners } = picture(target);
+  const photo = new Photo(image, corners);
+  photo.read(fromFen(START).b);
+  const { lines } = await findLines(photo, START, { book });
+  assert.deepEqual(lines[0].moves, TENNISON);
 });
 
 test("position de départ : roques déduits, positions impossibles refusées", () => {

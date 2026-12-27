@@ -79,7 +79,7 @@ Ce qu'elle a en plus de la version Python (D-021) :
   sur l'échiquier, chiffres), des exercices, et la suite à jouer contre le coach. Pour les gambits, un piège ou une
   erreur typique et la bonne défense.
 - **Partie en photos** (D-024) : photographiez un vrai échiquier tous les deux ou trois coups. L'appli retrouve les coups,
-  pose une question quand elle hésite, puis explique les erreurs. Les photos ne quittent pas le téléphone.
+  pose une question quand elle hésite, puis explique les erreurs. Un gambit connu est reconnu sur une seule photo (D-026). Les photos ne quittent pas le téléphone.
 - **8 adversaires originaux**, de 840 à 1500, chacun avec son répertoire inhabituel.
 
 Pour la modifier : `python -m chesscoach.app.build` après un changement de leçon ou d'adversaire, puis

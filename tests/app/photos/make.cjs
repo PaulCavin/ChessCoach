@@ -1,6 +1,6 @@
 // Fabrique les images de synthèse qui servent à essayer la lecture des photos (D-024). Rien à relancer en temps normal.
 //   npm install --prefix /tmp/three three
-//   node make.cjs /tmp/three partie                refait les quatre photos de photos.cjs
+//   node make.cjs /tmp/three partie                refait les photos de photos.cjs
 //   node make.cjs /tmp/three mesure /tmp/mesure 99 fait 96 photos (12 parties), à lire avec measure.mjs
 const fs = require("node:fs");
 const http = require("node:http");
@@ -50,6 +50,11 @@ async function main() {
       photos.push({ file, moves: n, corners });
     }
     fs.writeFileSync(path.join(out, "partie.json"), JSON.stringify({ moves, photos }, null, 1));
+    // Une seule photo après un gambit plein de prises, avec un dernier coup que l'appli ne connaît pas d'avance.
+    const gambit = "e4 d5 Nf3 dxe4 Ng5 Nf6 d3 exd3 Bxd3 h6 Nxf7 Kxf7 Bg6+ Kxg6 Qxd8 Nc6".split(" ");
+    const corners = await shoot("gambit.jpg", { ...SETS.vinyle, fen: after(gambit), seed: 61, jitter: 0.1, ambient: 1.4, sun: 1.8,
+      sx: 2, sz: 3, elev: 66, az: 5, dist: 12, roll: 1, ox: 0, q: 0.72 });
+    fs.writeFileSync(path.join(out, "gambit.json"), JSON.stringify({ moves: gambit, photos: [{ file: "gambit.jpg", moves: gambit.length, corners }] }, null, 1));
   } else {
     let seed = +start;
     const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;

@@ -2,18 +2,21 @@
 // légaux, on garde celles dont la position finale ressemble à la photo. S'il en reste plusieurs, c'est au joueur de dire.
 import { fromFen, legal, uciOfMove } from "./moves.js";
 
-export const MAX_PLIES = 16;
+const MAX_PLIES = 16;
 const BEAM = 260;
 const PATIENCE = 4; // demi-coups sans progrès avant d'arrêter
 const PER_MOVE = 0.25; // à ressemblance égale, la suite la plus courte
+const PER_KNOWN = 0.1; // pareil pour une suite connue, qui a de meilleures raisons d'être longue
+const SHORT = 8; // une suite connue plus courte n'empêche pas d'essayer les autres ordres de coups
 const DOUBT = 0.4; // écart de ressemblance (en cases) sous lequel deux positions restent possibles
 const MAX_LINES = 200; // par position finale
 
 const pause = () => new Promise((resolve) => setTimeout(resolve));
 const keyOf = (p) => `${String.fromCharCode(...p.b)}${p.castle},${p.ep}`;
 
-/** Suites de coups de `fen` jusqu'à la photo : {lines: [{moves, score, b}]}, la plus ressemblante d'abord. */
-export async function findLines(photo, fen, { alive = () => true, onProgress = () => {} } = {}) {
+/** Suites de coups de `fen` jusqu'à la photo : {lines: [{moves, score, b}]}, la plus ressemblante d'abord.
+ *  `book` : suites connues depuis `fen` ({moves}), essayées en entier. */
+export async function findLines(photo, fen, { book = [], alive = () => true, onProgress = () => {} } = {}) {
   const root = { p: fromFen(fen), parents: [], depth: 0 };
   let ends = [];
   // Deux passages : les couleurs apprises sur la position d'avant, puis sur la meilleure trouvée.
@@ -25,7 +28,18 @@ export async function findLines(photo, fen, { alive = () => true, onProgress = (
     let best = root;
     let since = 0;
     ends = [root];
-    for (let depth = 1; depth <= MAX_PLIES && since < PATIENCE && !(photo.known && best.score > -PER_MOVE * MAX_PLIES); depth++) {
+    for (const { moves } of book) {
+      let node = root;
+      for (const uci of moves) {
+        const m = legal(node.p).find((x) => uciOfMove(x) === uci);
+        if (!m) break;
+        const depth = node.depth + 1;
+        node = { p: m.next, parents: [{ node, uci }], depth, score: photo.score(m.next.b) - PER_KNOWN * depth, known: true };
+        ends.push(node);
+        if (node.score > best.score) best = node;
+      }
+    }
+    for (let depth = 1; depth <= MAX_PLIES && (since < PATIENCE || depth <= Math.min(best.depth, SHORT)); depth++) {
       const seen = new Map();
       for (const [i, node] of layer.entries()) {
         for (const m of legal(node.p)) {
@@ -51,9 +65,9 @@ export async function findLines(photo, fen, { alive = () => true, onProgress = (
     const seen = new Set();
     const shortest = new Map();
     for (const n of ends) shortest.set(n.p.b.join(), Math.min(n.depth, shortest.get(n.p.b.join()) ?? 99));
-    ends = ends.filter((n) => n.score > best.score - DOUBT && n.depth === shortest.get(n.p.b.join()) && !seen.has(n) && seen.add(n));
+    ends = ends.filter((n) => n.score > best.score - DOUBT && (n.known || n.depth === shortest.get(n.p.b.join())) && !seen.has(n) && seen.add(n));
     ends.sort((a, b) => b.score - a.score);
-    if (photo.known || model.join() === best.p.b.join()) break;
+    if (model.join() === best.p.b.join()) break;
     model = best.p.b;
   }
   const lines = [];
@@ -66,7 +80,7 @@ export async function findLines(photo, fen, { alive = () => true, onProgress = (
     };
     walk(end, []);
   }
-  return { lines };
+  return { lines: [...new Map(lines.map((l) => [l.moves.join(), l])).values()] };
 }
 
 /** Avance tant qu'il n'y a pas de doute : les coups sûrs, puis les coups possibles ensuite s'il reste un choix. */
@@ -84,16 +98,3 @@ export const following = (lines, moves) => lines.filter((l) => moves.every((m, i
 
 /** Positions finales différentes, la plus ressemblante d'abord. */
 export const positions = (lines) => [...new Map(lines.map((l) => [l.b.join(), l.b])).values()];
-
-/** Remplace la photo quand le joueur a confirmé ou corrigé la position : seules les cases différentes comptent. */
-export const exactly = (target) => ({
-  known: true,
-  learn() {},
-  score: (b) => -2 * b.reduce((n, piece, s) => n + (piece !== target[s]), 0),
-});
-
-/** Suites de coups de `fen` à cette position précise, ou aucune. */
-export async function linesTo(target, fen, options) {
-  const found = await findLines(exactly(target), fen, options);
-  return found && found.lines.filter((l) => l.b.join() === target.join());
-}
