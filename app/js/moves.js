@@ -43,7 +43,7 @@ export function placement(b) {
   return [7, 6, 5, 4, 3, 2, 1, 0].map(row).join("/");
 }
 
-function attacked(b, s, byWhite) {
+export function attacked(b, s, byWhite) {
   const f = s & 7;
   const r = s >> 3;
   const side = byWhite ? 0 : 8;
@@ -86,16 +86,24 @@ export function play(p, m) {
   };
 }
 
+/** Le camp qui vient de jouer n'a pas laissé son roi en prise. */
+export function safe({ b, white }) {
+  const king = b.indexOf(white ? 14 : 6);
+  return king < 0 || !attacked(b, king, white);
+}
+
 /** Coups légaux avec la position obtenue : [{from, to, promo, next}]. */
-export function legal(p) {
+export const legal = (p) => candidates(p).filter((m) => safe(m.next));
+
+/** Comme `legal`, sans vérifier que le roi reste à l'abri : à faire ensuite avec `safe`. */
+export function candidates(p) {
   const { b, white } = p;
   const mine = white ? 0 : 1;
   const out = [];
   const add = (from, to, promo = 0) => {
     const move = { from, to, promo };
     move.next = play(p, move);
-    const king = move.next.b.indexOf(white ? 6 : 14);
-    if (king < 0 || !attacked(move.next.b, king, !white)) out.push(move);
+    out.push(move);
   };
   const pawn = (from, to) => {
     if (to >> 3 === 0 || to >> 3 === 7) for (const t of [5, 4, 3, 2]) add(from, to, t);

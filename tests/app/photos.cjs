@@ -10,6 +10,7 @@ const { chromium, devices } = require("playwright");
 const [root, shots] = process.argv.slice(2);
 const HERE = path.join(__dirname, "photos");
 const story = JSON.parse(fs.readFileSync(path.join(HERE, "partie.json"), "utf8"));
+const gambit = JSON.parse(fs.readFileSync(path.join(HERE, "gambit.json"), "utf8"));
 const TYPES = { html: "text/html", js: "text/javascript", css: "text/css", json: "application/json", svg: "image/svg+xml",
   png: "image/png", wasm: "application/wasm", webmanifest: "application/manifest+json" };
 
@@ -41,7 +42,7 @@ async function main() {
   };
   const rows = (store) => page.evaluate(async (s) => (await import("./js/db.js")).all(s), store);
   const button = (name) => page.getByRole("button", { name, exact: true });
-  const photo = (n) => story.photos[n - 1];
+  const photo = (n) => (n === "gambit" ? gambit.photos[0] : story.photos[n - 1]);
   const files = (...numbers) =>
     page.locator("#file").setInputFiles(numbers.map((n) => ({ name: photo(n).file, mimeType: "image/jpeg", buffer: fs.readFileSync(path.join(HERE, photo(n).file)) })));
   /** Fait glisser les quatre poignées, à quelques pixels près comme avec un doigt. */
@@ -91,7 +92,16 @@ async function main() {
     let asked = 0;
     for (;;) {
       await page.waitForFunction((n) => document.querySelector("[data-uci]:not([data-old])") ||
-        document.querySelector("#panel").textContent.includes(`${n} demi-coups retrouvés`) || document.querySelector("#read"), total);
+        document.querySelector("#no") || document.querySelector("#panel").textContent.includes(`${n} demi-coups retrouvés`) || document.querySelector("#read"), total);
+      if (await page.locator("#no").count()) {
+        // Suite proposée d'un coup : acceptée seulement si ce sont les bons coups.
+        const list = story.moves.map((san) => san.replace(/[KQRBN]/g, (c) => ({ K: "R", Q: "D", R: "T", B: "F", N: "C" })[c]));
+        const offered = await page.evaluate(() => document.querySelectorAll("#panel p")[1].textContent.split(" ").filter((w) => !/^\d+[.…]/.test(w)));
+        const right = offered.join(" ") === list.slice(total - offered.length, total).join(" ");
+        await page.locator(right ? "#yes" : "#no").tap();
+        await page.waitForFunction(() => !document.querySelector("#no"));
+        continue;
+      }
       if (!(await page.locator("[data-uci]").count())) return asked;
       const uci = await page.evaluate((all) => {
         const played = document.querySelector("#moves").textContent.split(" ").filter((w) => w && !/^\d+[.…]/.test(w)).length;
@@ -224,19 +234,95 @@ async function main() {
   await page.getByText(/Meilleur coup blanc :/).waitFor();
   await shot("conseil");
 
-  // Photo trop éloignée de la précédente : la partie repart de là.
-  await page.evaluate(() => (location.hash = "#/photos"));
-  await page.locator("#opponent").fill("Léa");
-  await button("Commencer").tap();
+  // Un piège connu, sur une seule photo : reconnu et accepté d'un coup.
+  const start = async () => {
+    await page.evaluate(() => (location.hash = "#/photos"));
+    await page.locator("#opponent").fill("Léa");
+    await button("Commencer").tap();
+  };
+  const latest = async () => (await rows("imported")).sort((a, b) => a.played - b.played).at(-1);
+  await start();
   await files(4);
   await place(4);
   await button("Lire la photo").tap();
+  await recognise(4);
+  await page.locator("#yes").tap();
+  await page.getByText("Je reconnais une suite connue : Piège de Blackburne").waitFor();
+  await shot("reconnu");
+  await page.locator("#yes").tap();
+  await page.getByText("14 demi-coups retrouvés").waitFor();
+  assert.equal((await latest()).result, "loss");
+  step("piège connu retrouvé d'après une seule photo");
+
+  // Un gambit prolongé d'un coup inconnu : l'appli demande les pièces, puis où elles ont été prises.
+  await start();
+  await files("gambit");
+  await place("gambit");
+  await button("Lire la photo").tap();
+  const { Chess } = await import("../../app/vendor/chess.js");
+  const truth = new Chess();
+  const played = gambit.moves.map((san) => truth.move(san));
+  const names = { p: "pion", n: "cavalier", b: "fou", r: "tour", q: "dame", k: "roi" };
+  const asked = { pieces: 0, takes: 0, moves: 0 };
+  for (let old = ""; ; ) {
+    await page.waitForFunction((o) => document.querySelector("#panel").innerHTML !== o &&
+      (/Quelle pièce|Sur quelle|la position de ta photo|dans cette position|Est-ce bien ce qui|demi-coups retrouvés/.test(document.querySelector("#panel").textContent)), old, { timeout: 40000 });
+    old = await page.locator("#panel").innerHTML();
+    const words = await page.locator("#panel").textContent();
+    if (/demi-coups retrouvés/.test(words)) break;
+    const square = words.match(/est en ([a-h][1-8])/)?.[1];
+    if (square) {
+      if (!asked.pieces++) await shot("piece");
+      const { type, color } = truth.get(square);
+      const label = `${names[type]} ${color === "w" ? "blanc" : "noir"}${"rq".includes(type) ? (color === "w" ? "he" : "e") : ""}`;
+      await button(label).tap();
+    } else if (/la position de ta photo/.test(words)) {
+      await shot("verifier");
+      // Pion blanc sur case claire, presque de la même teinte : la lecture l'a manqué, le joueur le remet.
+      await button("Corriger").tap();
+      await put("pion blanc", 2, 1);
+      await button("Valider la position").tap();
+    } else if (/Sur quelle/.test(words)) {
+      if (!asked.takes++) await shot("prise");
+      const color = /ton adversaire/.test(words) ? "b" : "w";
+      const type = Object.keys(names).find((t) => new RegExp(names[t]).test(words.split("?")[0]));
+      const at = played.filter((m) => m.captured === type && m.color !== color).map((m) => m.to);
+      const area = await page.locator("svg.board").boundingBox();
+      for (const to of at) await page.touchscreen.tap(area.x + ((to.charCodeAt(0) - 96.5) * area.width) / 8, area.y + ((8.5 - to[1]) * area.height) / 8);
+    } else if (/Est-ce bien ce qui/.test(words)) {
+      await shot("proposition");
+      await button("Non, pose-moi des questions").tap(); // la suite proposée est presque la bonne
+    } else {
+      const done = (await page.locator("#moves").textContent()).split(" ").filter((w) => w && !/^\d+[.…]/.test(w)).length;
+      const right = page.locator(`[data-uci="${played[done].from}${played[done].to}"]`);
+      const onTrack = await page.evaluate(() => document.querySelector("#moves").textContent);
+      if (!asked.moves++) await shot("ordre-des-coups");
+      if (await right.count()) await right.tap();
+      else {
+        console.log(`        vrai coup absent après « ${onTrack} »`);
+        await page.locator("#guess").tap();
+      }
+    }
+  }
+  game = await latest();
+  const rebuilt = new Chess();
+  rebuilt.loadPgn(game.pgn);
+  assert.equal(rebuilt.fen().split(" ")[0], truth.fen().split(" ")[0], "la position de la photo est atteinte");
+  assert.ok(asked.pieces > 0 && asked.pieces + asked.takes + asked.moves < 25, JSON.stringify(asked));
+  step(`gambit inconnu : questions ${JSON.stringify(asked)}, coups ${rebuilt.history().join(" ")}`);
+
+  // La même photo, mais la partie repart de là.
+  await start();
+  await files("gambit");
+  await place("gambit");
+  await button("Lire la photo").tap();
+  await page.getByText("La photo est mal lue, ou autre chose").tap();
   await button("Repartir de cette photo").tap();
   await page.getByText("Position de départ.").waitFor();
-  const last = (await rows("imported")).sort((a, b) => a.played - b.played).at(-1);
+  const last = await latest();
   assert.deepEqual([last.opponent, last.photo.setup], ["Léa", true]);
   assert.ok(page.url().endsWith(last.url));
-  step("photo trop éloignée : nouvelle partie à partir d'elle");
+  step("nouvelle partie à partir de la photo");
 
   assert.deepEqual(problems, []);
   assert.deepEqual(sent, [], "aucune photo ne doit être envoyée");

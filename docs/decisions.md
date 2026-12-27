@@ -814,3 +814,30 @@ reflets, vues rasantes, photos recadrées.
   partie non terminée.
 - Stockage dans `kv`, sous `resume:` suivi de la clé du passage. Ni la structure de la base ni les formats existants ne
   changent, et la sauvegarde l'emporte. Une empreinte du contenu écarte une avancée dont la leçon a changé depuis.
+
+## D-026 — Un gambit entier retrouvé d'après une seule photo (2026-12-27, demande de l'utilisateur)
+
+**Constat.** L'utilisateur a photographié un gambit Tennison après 8. Dxd8 : 15 demi-coups, 7 prises. Les 64 cases étaient
+bien lues (vide, blanc, noir), mais aucune suite n'était trouvée, et l'appli lui demandait de rejouer toute la partie. Le tri
+de D-024 garde les positions qui ressemblent déjà à la photo ; dans un gambit, le chemin commence par s'en éloigner.
+
+**Choix.**
+- `app/js/known.js` : les lignes du cours et une vingtaine de gambits et pièges courants sont comparés à la photo en
+  premier. Une suite reconnue est nommée et proposée d'un coup. Le joueur confirme toujours.
+- `app/js/solve.js` : sinon, recherche vers une position précise. Elle compte les coups encore nécessaires au minimum à
+  chaque camp, écarte ce qui n'arriverait pas à temps, et préfère les coups vraisemblables.
+- **Des questions décisives au lieu de tout rejouer.** D'abord le type des pièces déplacées, que la photo ne dit pas, puis
+  une vérification de la position. Ensuite « sur quelle case as-tu perdu ton fou ? », en choisissant à chaque fois la prise
+  qui départage le mieux les suites trouvées. L'ordre des coups vient en dernier, et la suite la plus logique est proposée
+  avant toute question sur l'ordre. « Je ne sais plus » reste possible partout.
+- Jouer les coups à la main ne sert plus que si rien n'est trouvé ou si le joueur le demande.
+
+**Mesure.** Position précise donnée, sans aucune suite connue : une solution pour les 34 essais (ce Tennison et 33 lignes de
+gambit du cours, coupées à 16 demi-coups), en 2 secondes environ par recherche sur un ordinateur, sans doute nettement plus
+sur un téléphone. Les bonnes prises sont parmi les suites trouvées 32 fois sur 34. L'ordre exact, lui, est rarement
+retrouvé sans aide : beaucoup d'ordres mènent à la même position.
+
+Photos rapprochées (les 96 images de D-024) : bonne position en premier 93 fois, proposée 96 fois, jamais une seule
+position fausse ; les coups joués sont parmi les suites 92 fois (93 avant).
+
+**Limite.** Au-delà de 16 demi-coups entre deux photos, seules les suites connues sont retrouvées.
