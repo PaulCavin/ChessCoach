@@ -300,18 +300,41 @@ def notation_course() -> list[dict]:
     ]
 
 
-def _guided(item: strategy.Guided, near: dict[str, list[str]]) -> dict:
+def _compare(game: str, ply: int, facts: dict[str, dict]) -> dict:
+    """Le coup de Capablanca et celui de Stockfish dans la même position, évals du point de vue de Capablanca."""
+    board, fact = strategy.before(game, ply), facts[str(ply)]
+    number = f"{board.fullmove_number}{'.' if board.turn else '...'}"
+
+    def side(move: chess.Move, cp: int) -> dict:
+        return {"move": move.uci(), "san": f"{number} {french(board.san(move))}", "cp": cp}
+
+    capablanca = side(strategy.played(game, ply), fact["cp"])
+    return {
+        "fen": board.fen(),
+        "played": capablanca,
+        "best": side(chess.Move.from_uci(fact["best"]), fact["bestCp"]),
+    }
+
+
+def _guided(item: strategy.Guided, facts: dict[str, dict]) -> dict:
     """Morceau de partie : l'élève trouve les coups annoncés, le reste défile."""
     board, steps = strategy.before(item.game, item.first), []
     white = next(iter(item.guess)) % 2 == 1
+    mine = strategy.compared(item)
     sans = strategy.GAMES[item.game].moves.split()
     for ply in range(item.first, item.last + 1):
         move = board.parse_san(sans[ply - 1])
         step = {"fen": board.fen(), "move": _code(board, move), "san": board.san(move), "user": ply in item.guess}
+        note = item.guess.get(ply) or item.notes.get(ply)
         if step["user"]:
             legal = legal_moves(board)
-            step |= {"legal": legal, "accept": [], "near": [c for c in legal if c[:-1] in near[str(ply)]]}
-        note = item.guess.get(ply) or item.notes.get(ply)
+            step |= {"legal": legal, "accept": [], "near": [c for c in legal if c[:-1] in facts[str(ply)]["near"]]}
+        if ply in mine:
+            fact = facts[str(ply)]
+            if not note and fact["bestCp"] - fact["cp"] > strategy.MAX_LOSS:
+                note = "Stockfish préfère ici un autre coup."  # le défilement s'arrête pour montrer la différence
+            if note:
+                step["compare"] = _compare(item.game, ply, facts)
         if note:
             step["note"] = f"{board.fullmove_number}{'.' if board.turn else '…'} {french(step['san'])} : {note}"
         steps.append(step)
@@ -328,8 +351,17 @@ def _guided(item: strategy.Guided, near: dict[str, list[str]]) -> dict:
     }
 
 
+def _strategy_item(item, facts: dict[str, dict]) -> dict:
+    if isinstance(item, strategy.Guided):
+        return _guided(item, facts[item.game])
+    payload = exercise_payload(strategy.exercise(item))
+    if isinstance(item, strategy.Find):
+        payload["compare"] = [_compare(item.game, ply, facts[item.game]) for ply in strategy.compared(item)]
+    return payload
+
+
 def strategy_course() -> list[dict]:
-    near = json.loads(strategy.FACTS.read_text(encoding="utf-8"))
+    facts = json.loads(strategy.FACTS.read_text(encoding="utf-8"))
     return [
         {
             "id": x.id,
@@ -337,12 +369,7 @@ def strategy_course() -> list[dict]:
             "idea": list(x.idea),
             "habit": x.habit,
             "source": strategy.SOURCE,
-            "items": [
-                _guided(item, near[item.game])
-                if isinstance(item, strategy.Guided)
-                else exercise_payload(strategy.exercise(item))
-                for item in x.items
-            ],
+            "items": [_strategy_item(item, facts) for item in x.items],
         }
         for x in strategy.LESSONS
     ]

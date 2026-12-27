@@ -2,7 +2,8 @@
 
 Les coups viennent du livre (exemples 50 à 54) ; pour les exemples 50 et 51, il ne donne que la fin et le début vient de
 la partie complète. Les textes sont écrits pour ChessCoach. ``python -m chesscoach.learn.strategy`` vérifie chaque coup
-demandé avec Stockfish et écrit ``strategy_facts.json`` : la perte du coup de Capablanca et les coups aussi bons.
+demandé avec Stockfish et écrit ``strategy_facts.json`` : pour chaque coup de Capablanca, son éval, le meilleur coup de Stockfish et les coups
+aussi bons.
 """
 
 from __future__ import annotations
@@ -303,7 +304,7 @@ LESSONS: tuple[StrategyLesson, ...] = (
                     57: "la dame change de cible : h7 et g6. Les pièces noires sont occupées à tenir e6.",
                 },
                 "Les noirs n'ont plus de bon coup : toutes leurs pièces sont occupées à tenir e6.",
-                {49: "ce n'est pas le plus fort selon Stockfish (25. Fc2), mais l'idée est de passer par f3."},
+                {49: "l'idée est de passer par f3, pour viser e6 et la grande diagonale."},
             ),
             Find(
                 "blanco",
@@ -429,8 +430,9 @@ def exercise(item: Exercise | Find) -> Exercise:
     return Exercise(before(item.game, item.ply).fen(), item.prompt, item.line, item.explain)
 
 
-def _measure(board: chess.Board, move: chess.Move) -> tuple[int, dict[str, int]]:
-    """(perte du coup, autres coups -> perte)."""
+def _measure(job: tuple[chess.Board, chess.Move]) -> dict[str, int]:
+    """Éval des quatre meilleurs coups et du coup donné, du point de vue du joueur au trait."""
+    board, move = job
     binary = default_binary()
     assert binary, "Stockfish introuvable"
     with chess.engine.SimpleEngine.popen_uci(binary) as engine:
@@ -443,50 +445,72 @@ def _measure(board: chess.Board, move: chess.Move) -> tuple[int, dict[str, int]]
             return max(-1000, min(1000, score))
 
         infos = engine.analyse(board, limit, multipv=min(4, board.legal_moves.count()))
-        found = {i["pv"][0]: value(i) for i in infos}
-        if move not in found:
-            found[move] = value(engine.analyse(board, limit, root_moves=[move]))
-    best = max(found.values())
-    return best - found[move], {m.uci(): best - v for m, v in found.items() if m != move}
+        found = {i["pv"][0].uci(): value(i) for i in infos}
+        if move.uci() not in found:
+            found[move.uci()] = value(engine.analyse(board, limit, root_moves=[move]))
+    return found
 
 
-def measure() -> tuple[dict[str, dict[str, list[str]]], list[str]]:
-    jobs, problems = [], []
-    for lesson in LESSONS:
-        for item in lesson.items:
-            if isinstance(item, Guided):
-                sans = GAMES[item.game].moves.split()
-                for ply in item.guess:
-                    board = before(item.game, ply)
-                    jobs.append((lesson.id, item.game, ply, board, board.parse_san(sans[ply - 1]), set()))
-            else:
-                ex = exercise(item)
-                board = chess.Board(ex.fen)
-                for i, sans in enumerate(ex.steps()):
-                    move = board.parse_san(sans[0])
-                    if i % 2 == 0:
-                        accepted = {board.parse_san(x).uci() for x in sans}
-                        jobs.append((lesson.id, "", i, board.copy(), move, accepted))
-                    board.push(move)
-    near: dict[str, dict[str, list[str]]] = {}
+def compared(item: Exercise | Find | Guided) -> list[int]:
+    """Demi-coups de Capablanca à comparer avec Stockfish."""
+    if isinstance(item, Guided):
+        pupil = next(iter(item.guess)) % 2
+        return [ply for ply in range(item.first, item.last + 1) if ply % 2 == pupil]
+    if isinstance(item, Find):
+        return [item.ply + i for i in range(0, len(item.line.split()), 2)]
+    return []
+
+
+def played(game: str, ply: int) -> chess.Move:
+    return before(game, ply).parse_san(GAMES[game].moves.split()[ply - 1])
+
+
+def measure() -> tuple[dict[str, dict[str, dict]], list[str]]:
+    """Faits pour l'appli ({partie: {demi-coup: ...}}) et problèmes trouvés dans les coups demandés."""
+    items = [(lesson.id, item) for lesson in LESSONS for item in lesson.items]
+    plies = sorted({(item.game, ply) for _, item in items for ply in compared(item)})  # type: ignore[union-attr]
+    asked = []  # exercices : (nom, position, coups acceptés)
+    for lesson_id, item in items:
+        if not isinstance(item, Guided):
+            ex = exercise(item)
+            board = chess.Board(ex.fen)
+            for i, sans in enumerate(ex.steps()):
+                moves = [board.parse_san(san) for san in sans]
+                if i % 2 == 0:
+                    asked.append((f"{lesson_id} {sans[0]}", board.copy(), moves))
+                board.push(moves[0])
+    jobs = [(before(g, ply), played(g, ply)) for g, ply in plies] + [(board, moves[0]) for _, board, moves in asked]
     with ThreadPoolExecutor(4) as pool:
-        results = pool.map(lambda job: _measure(job[3], job[4]), jobs)
-        for (lesson_id, game, ply, board, move, accepted), (loss, others) in zip(jobs, results, strict=True):
-            name = f"{lesson_id} {game or 'exercice'} {ply} {board.san(move)}"
-            if game:
-                near.setdefault(game, {})[str(ply)] = sorted(u for u, x in others.items() if x <= NEAR)
-                if loss > MAX_LOSS:
-                    problems.append(f"{name} : perd {loss}")
-            elif loss or min((x for u, x in others.items() if u not in accepted), default=CLEAR) < CLEAR:
-                problems.append(f"{name} : perd {loss}, autres {others}")
-    return near, problems
+        results = list(pool.map(_measure, jobs))
+
+    facts: dict[str, dict[str, dict]] = {}
+    for (game, ply), found in zip(plies, results, strict=False):
+        move = played(game, ply).uci()
+        top = max(found.values())
+        # À égalité, Capablanca a trouvé le meilleur coup : pas de fausse différence.
+        best = move if found[move] == top else max(found, key=lambda u: found[u])
+        near = sorted(u for u, cp in found.items() if u != move and top - cp <= NEAR)
+        facts.setdefault(game, {})[str(ply)] = {"cp": found[move], "best": best, "bestCp": top, "near": near}
+    problems = []
+    for lesson_id, item in items:
+        for ply in item.guess if isinstance(item, Guided) else ():
+            fact = facts[item.game][str(ply)]
+            if fact["bestCp"] - fact["cp"] > MAX_LOSS:
+                problems.append(f"{lesson_id} {item.game} {ply} : perd {fact['bestCp'] - fact['cp']}")
+    for (name, _, moves), found in zip(asked, results[len(plies) :], strict=True):
+        accepted = {m.uci() for m in moves}
+        top = max(found.values())
+        others = [top - cp for u, cp in found.items() if u not in accepted]
+        if found[moves[0].uci()] < top or min(others, default=CLEAR) < CLEAR:
+            problems.append(f"{name} : {found}")
+    return facts, problems
 
 
 def main() -> int:
-    near, problems = measure()
+    facts, problems = measure()
     print("\n".join(problems) or "tous les coups demandés sont bons")
     if not problems:
-        FACTS.write_text(json.dumps(near, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        FACTS.write_text(json.dumps(facts, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return int(bool(problems))
 
 

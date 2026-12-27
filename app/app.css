@@ -48,3 +48,4 @@ td{padding:8px 4px;border-top:1px solid var(--line);text-align:right}
 .switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.switch .btn{text-align:center}.switch [aria-current]{background:var(--go);border-color:transparent;color:#fff}
 svg.blind #bsq>text{visibility:hidden}
 .stack.two{grid-template-columns:1fr 1fr}
+.compare td:nth-child(2){text-align:left}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}

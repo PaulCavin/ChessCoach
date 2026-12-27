@@ -156,7 +156,22 @@ def test_strategy_games_are_exact_and_measured():
                 assert set(item.guess) | set(item.notes) <= set(range(item.first, item.last + 1))
                 assert len({ply % 2 for ply in item.guess}) == 1, "l'élève joue un seul camp"
                 assert not set(item.guess) & set(item.notes)
-                used |= {(item.game, str(ply)) for ply in item.guess}
+                assert set(item.guess) <= set(strategy.compared(item))
+            used |= {(getattr(item, "game", ""), str(ply)) for ply in strategy.compared(item)}
     assert used == {(game, ply) for game, plies in facts.items() for ply in plies}, (
         "relancer python -m chesscoach.learn.strategy"
     )
+
+
+def test_strategy_shows_both_moves():
+    lessons = {x["id"]: x["items"] for x in build.strategy_course()}
+    better = lessons["toutes-les-pieces"][1]["compare"][0]
+    assert (better["played"]["san"], better["best"]["san"]) == ("19. exf5", "19. Tad1")
+    assert better["best"]["cp"] > better["played"]["cp"] + 200
+    for items in lessons.values():
+        for item in items:
+            for c in [s["compare"] for s in item["steps"] if "compare" in s] + item.get("compare", []):
+                assert c["best"]["cp"] >= c["played"]["cp"]
+                assert (c["best"]["cp"] == c["played"]["cp"]) or c["best"]["move"] != c["played"]["move"]
+            if item.get("guess"):
+                assert all("compare" in s for s in item["steps"] if s["user"]), "chaque coup trouvé est comparé"

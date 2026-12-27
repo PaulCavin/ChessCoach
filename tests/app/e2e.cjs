@@ -225,8 +225,16 @@ async function main() {
         await tap(s.move.slice(0, -1));
         if (s.note) {
           if (id === "menace" && i === 0) await shot("32-note");
+          assert.match(await page.locator(".compare").innerText(), /Capablanca[\s\S]*[+−-]?\d,\d/);
           await page.locator("#go").tap();
         }
+      }
+      await page.locator("#next").waitFor();
+      if (id === "toutes-les-pieces" && n === 1) {
+        const text = await page.locator(".compare").innerText();
+        assert.ok(text.includes("19. exf5") && text.includes("19. Tad1"), text);
+        assert.equal(await page.locator("#bsq line").count(), 2);
+        await shot("33-comparer");
       }
       await page.locator("#next").tap();
     }

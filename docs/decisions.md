@@ -740,6 +740,10 @@ Les commentaires du cours sont écrits pour ChessCoach ; seuls les coups viennen
   pas d'accord : le sacrifice en h7 contre Molina est jugé équilibré, et 19. exf5 y est remplacé par 19. Tad1.
 - **Un autre bon coup n'est pas une faute.** À un moment de partie, un coup à moins de 35 centipions du meilleur est
   annoncé « aussi bon » et ne compte pas comme une erreur (`strategy_facts.json`).
+- **Les deux coups côte à côte** (2026-12-27, demande de l'utilisateur) : après chaque coup trouvé, et quand le
+  défilement passe sur un coup de Capablanca qui perd plus de 45 centipions, la leçon montre le coup de Capablanca et le
+  meilleur selon Stockfish, avec leurs évals. S'ils diffèrent, une flèche bleue et une verte les montrent sur la position
+  d'avant.
 - Écartés : l'exemple 55, où le livre critique des coups que Stockfish trouve à peine moins bons, et les
   positions où plusieurs réponses se valent.
 - Appli autonome seulement ; passages dans `runs` sous `st:…`. Sur l'accueil, le cours de notation passe devant sous
