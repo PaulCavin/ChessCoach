@@ -3,12 +3,13 @@ import { asset, chesscomElo, content, currentEstimate, openingsData, states } fr
 import * as db from "../db.js";
 import { courseStates, nextInCourse, nextLesson, notationKey, openingStates, stageFor, strategyKey } from "../path.js";
 import { estimateText } from "../rating.js";
+import { interrupted } from "../resume.js";
 import { dueTags, tagStates } from "../training.js";
 import { esc, refresh, top } from "../ui.js";
 
 export async function hub() {
   if ((await db.setting("startElo")) === null) return onboarding();
-  const [data, est, progress, chesscom, games, mistakes, reviews, runs, book, letters, plans] = await Promise.all([
+  const [data, est, progress, chesscom, games, mistakes, reviews, runs, book, letters, plans, waiting] = await Promise.all([
     content(),
     currentEstimate(),
     states(),
@@ -20,14 +21,21 @@ export async function hub() {
     openingsData(),
     asset("generated/notation.json"),
     asset("generated/strategy.json"),
+    interrupted(),
   ]);
   const now = Date.now();
   const here = stageFor(data, est.elo);
   const advice = nextLesson(data, progress, est.elo, now);
   const open = games.findLast((g) => g.kind === "assess" && !g.result);
   const due = dueTags(tagStates(mistakes, reviews), now);
-  const lesson = advice
-    ? `<div class="row"><a class="btn main" href="#/lesson/${advice.lesson.id}">${esc(advice.lesson.title)}</a><span class="muted">${advice.why}</span></div>`
+  const [last] = waiting;
+  const resume = last
+    ? `<div class="row"><a class="btn main" href="${esc(last.path)}">Continuer : ${esc(last.title)}</a><span class="muted">${esc(last.where)}</span></div>`
+    : "";
+  const lesson = advice && last?.key === advice.lesson.id
+    ? ""
+    : advice
+    ? `<div class="row"><a class="btn${last ? "" : " main"}" href="#/lesson/${advice.lesson.id}">${esc(advice.lesson.title)}</a><span class="muted">${advice.why}</span></div>`
     : '<p class="muted">Toutes les leçons sont faites. Les révisions reviendront à leur date.</p>';
   const review = due.length
     ? `<div class="row"><a class="btn" href="#/train/mistakes">Rejouer mes erreurs</a><span class="muted">${esc(data.tagLabels[due[0].tag].toLowerCase())}</span></div>`
@@ -53,17 +61,18 @@ export async function hub() {
     html: `<div class="top"><h1>Mon parcours</h1><a href="#/settings">Réglages</a></div>
 <div class="card"><div class="muted">Elo estimé par le jeu</div><div class="elo">${est.elo}</div>
 <p class="muted">${estimateText(est)}${chesscom ? ` Dernière cote Chess.com importée : ${chesscom}.` : ""} <a href="#/about">Comment c'est calculé</a></p></div>
-<div class="card"><b>Aujourd'hui</b>${lesson}${opening}${review}<div class="row">${play}</div></div>
+<div class="card"><b>Aujourd'hui</b>${resume}${lesson}${opening}${review}<div class="row">${play}</div></div>
 ${est.elo < 1000 ? reading + planning : planning + reading}
-${data.stages.map((s) => stageCard(data, progress, s, s === here)).join("")}`,
+${data.stages.map((s) => stageCard(data, progress, s, s === here, waiting)).join("")}`,
   };
 }
 
-function stageCard(data, progress, stage, mine) {
+function stageCard(data, progress, stage, mine, waiting) {
   const lessons = data.lessons.filter((x) => x.stage === stage.number).map((x) => progress.get(x.id));
   const items = lessons.map(({ lesson, score, mastered }) => {
     const [cls, mark, label] = mastered ? ["done", "✓", "acquise"] : score !== null ? ["part", "", "à refaire"] : ["", "", ""];
-    return `<li><a href="#/lesson/${lesson.id}"><span class="st ${cls}">${mark}</span><span>${esc(lesson.title)}</span><small>${label || (lesson.game ? "partie modèle" : "")}</small></a></li>`;
+    const open = waiting.some((w) => w.key === lesson.id) && "en cours";
+    return `<li><a href="#/lesson/${lesson.id}"><span class="st ${cls}">${mark}</span><span>${esc(lesson.title)}</span><small>${open || label || (lesson.game ? "partie modèle" : "")}</small></a></li>`;
   });
   const done = lessons.filter((x) => x.mastered).length;
   return `<details class="card"${mine ? " open" : ""}><summary><b>${stage.number}. ${esc(stage.title)}</b> <span class="muted">${done}/${lessons.length}${mine ? " · ton étape" : ""}</span></summary>

@@ -3,7 +3,8 @@ import { applyMove, boardInput, lastHl, renderBoard, sanOf, setFlip, squareAt, u
 import { content } from "../app.js";
 import * as db from "../db.js";
 import { lessonStates } from "../path.js";
-import { newGame } from "../session.js";
+import { bookmark, startButtons } from "../resume.js";
+import { newGame, unfinished } from "../session.js";
 import { $, BOARD, day, esc, evalText, fr, on, plural, top } from "../ui.js";
 
 const GREEN = "#3ca63c";
@@ -27,9 +28,13 @@ export async function lesson(id) {
   const data = await content();
   const lesson = data.lessons.find((x) => x.id === id);
   if (!lesson) throw new Error("cette leçon n'existe pas");
+  const items = lesson.items.map((x) => ({ ...x, guess: lesson.game }));
+  const mark = await bookmark(id, { title: lesson.title, path: `#/lesson/${id}`, items });
   const drills = lesson.sparrings.map((s) => data.sparrings[s]);
+  const games = await db.all("games");
+  const open = new Map(drills.map((s) => [s.id, unfinished(games, { sparring: s.id })]));
   const drillCard = `<div class="card"><b>À jouer contre le coach</b><p class="muted">Ces positions ne comptent pas pour l'Elo.</p>
-<div class="stack">${drills.map((s) => `<button class="btn" data-sparring="${s.id}">${esc(s.title)}</button>`).join("")}</div></div>`;
+<div class="stack">${drills.map((s) => `<button class="btn" data-sparring="${s.id}">${open.get(s.id) ? "Reprendre : " : ""}${esc(s.title)}</button>`).join("")}</div></div>`;
   const sources = lesson.sources
     .map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.author)} : ${esc(s.title)}</a>`)
     .join("<br>");
@@ -37,7 +42,7 @@ export async function lesson(id) {
     html: `${top(lesson.title, "#/", "Parcours")}
 <div id="intro"><div class="card">${lesson.idea.map((p) => `<p>${esc(p)}</p>`).join("")}
 <p><b>À te demander en partie :</b> ${esc(lesson.habit)}</p>
-<div class="row"><button class="btn main" id="start">${lesson.game ? "Voir la partie" : `Commencer (${plural(lesson.items.length, "exercice")})`}</button></div></div>
+<div class="row">${startButtons(mark.state, lesson.game ? "Voir la partie" : `Commencer (${plural(items.length, "exercice")})`)}</div></div>
 ${drills.length ? drillCard : ""}<p class="muted">Pour aller plus loin en vidéo :<br>${sources}</p></div>
 <div id="work" hidden>${RUNNER}</div>
 <div id="end" class="card" hidden><div class="big" id="score"></div><p id="verdict"></p><p class="muted" id="saved"></p>
@@ -46,16 +51,19 @@ ${drills.length ? drillCard : ""}<p class="muted">Pour aller plus loin en vidéo
       for (const b of document.querySelectorAll("[data-sparring]")) {
         b.onclick = async () => {
           b.disabled = true;
-          location.hash = `#/play/${await db.put("games", newGame({ sparring: data.sparrings[b.dataset.sparring] }))}`;
+          const game = open.get(b.dataset.sparring);
+          location.hash = `#/play/${game?.id ?? (await db.put("games", newGame({ sparring: data.sparrings[b.dataset.sparring] })))}`;
         };
       }
       const { mastery } = data;
-      const begin = () => {
+      const begin = (resume = null) => {
         $("#intro").hidden = $("#end").hidden = true;
         $("#work").hidden = false;
         $("#work").innerHTML = RUNNER; // nouvel échiquier : les écouteurs du passage précédent partent avec l'ancien
         runItems({
-          items: lesson.items.map((x) => ({ ...x, guess: lesson.game })),
+          items,
+          resume,
+          save: (state) => mark.save(items, state),
           last: "Terminer la leçon",
           alive,
           finish: async (correct, total) => {
@@ -67,12 +75,14 @@ ${drills.length ? drillCard : ""}<p class="muted">Pour aller plus loin en vidéo
                 ? "Leçon acquise. Elle reviendra en révision."
                 : "Elle reviendra bientôt. Tu peux aussi la refaire maintenant.";
             const saved = await record(lesson.id, correct, total, mastery);
+            mark.clear();
             if (alive()) $("#saved").textContent = saved;
           },
         });
       };
-      on("start", begin);
-      on("again", begin);
+      on("resume", () => begin(mark.state));
+      on("start", () => begin());
+      on("again", () => begin());
     },
   };
 }
@@ -83,24 +93,29 @@ export const seconds = (s) => `${s.toFixed(1).replace(".", ",")} s`;
  * Écran d'un cours : introduction, exercices, résultat enregistré sous `key`. `timed` : temps moyen par réponse.
  * `items()` est relu à chaque passage, pour les tirages au hasard.
  */
-export function courseScreen({ title, back, intro, button, items, key, mastery, timed }) {
+export async function courseScreen({ title, back, intro, button, items, key, mastery, timed }) {
+  const path = `#${decodeURIComponent(location.hash.slice(1))}`;
+  const mark = await bookmark(key, { title, path, items: timed ? null : items(), drawn: timed });
   return {
     html: `${top(title, back)}
-<div id="intro"><div class="card">${intro}<div class="row"><button class="btn main" id="start">${button}</button></div></div></div>
+<div id="intro"><div class="card">${intro}<div class="row">${startButtons(mark.state, button)}</div></div></div>
 <div id="work" hidden>${RUNNER}</div>
 <div id="end" class="card" hidden><div class="big" id="score"></div><p id="verdict"></p><p class="muted" id="saved"></p>
 <div class="row"><a class="btn main" href="${back}">Retour au cours</a><button class="btn" id="again">Refaire</button></div></div>`,
     ready(alive) {
-      const begin = () => {
+      const begin = (resume = null) => {
         $("#intro").hidden = $("#end").hidden = true;
         $("#work").hidden = false;
         // Un nouvel échiquier à chaque passage : les écouteurs du passage précédent partent avec l'ancien.
         $("#work").innerHTML = RUNNER;
-        let spent = 0;
+        const list = resume?.items || items();
+        let spent = resume?.spent || 0;
         let since = Date.now();
-        const clocked = items().map((x) => ({ ...x, seen: () => (spent += Date.now() - since), begin: () => (since = Date.now()) }));
+        const clocked = list.map((x) => ({ ...x, seen: () => (spent += Date.now() - since), begin: () => (since = Date.now()) }));
         runItems({
           items: clocked,
+          resume,
+          save: (state) => mark.save(list, state, { spent }),
           alive,
           finish: async (correct, total) => {
             $("#work").hidden = true;
@@ -109,12 +124,14 @@ export function courseScreen({ title, back, intro, button, items, key, mastery, 
             $("#score").textContent = `${correct} sur ${total} du premier coup`;
             $("#verdict").textContent = `${timed ? `${seconds(each)} par réponse. ` : ""}${correct / total >= mastery ? "C'est acquis." : "À reprendre bientôt."}`;
             const saved = await record(key, correct, total, mastery, timed ? { seconds: each } : {});
+            mark.clear();
             if (alive()) $("#saved").textContent = saved;
           },
         });
       };
-      on("start", begin);
-      on("again", begin);
+      on("resume", () => begin(mark.state));
+      on("start", () => begin());
+      on("again", () => begin());
     },
   };
 }
@@ -135,9 +152,10 @@ function compareTable(list) {
 
 /**
  * Déroule des exercices (`steps` avec une solution) ou des lignes à deviner (`guess`) dans le bloc RUNNER.
+ * `save(état)` est appelé à chaque changement ; `resume` : un de ces états, pour repartir de là.
  * `show` : la ligne défile avec ses commentaires, sans question. `finish(correct, total)` est appelé à la fin.
  */
-export function runItems({ items, show = false, last = "Terminer", finish: finished, alive }) {
+export function runItems({ items, show = false, last = "Terminer", resume = null, save = () => {}, finish: finished, alive }) {
   const svg = $("svg.board");
   let k = 0;
   let step = 0;
@@ -189,6 +207,18 @@ export function runItems({ items, show = false, last = "Terminer", finish: finis
     item().begin?.();
     scrollTo(0, 0);
     advance();
+  }
+
+  /** Repart d'un état enregistré par `save`. */
+  function restore(state) {
+    results = [...state.results];
+    if (state.phase === "done" && state.k + 1 < items.length) return start(state.k + 1);
+    ({ k, step, missed, message, variant, phase } = state);
+    setFlip(item().flip);
+    item().begin?.();
+    scrollTo(0, 0);
+    if (phase === "auto") advance();
+    else paint();
   }
 
   function advance() {
@@ -264,6 +294,7 @@ export function runItems({ items, show = false, last = "Terminer", finish: finis
 
   function paint() {
     draw();
+    save({ k, step, missed, message, variant, phase, results });
     const it = item();
     const done = phase === "done";
     $("#count").textContent = isGame() ? it.title || "" : `Exercice ${k + 1} sur ${items.length}`;
@@ -300,5 +331,6 @@ ${message ? `<p class="no">${esc(message)}</p>` : ""}${choices ? `<div class="st
     on("next", () => (k + 1 < items.length ? start(k + 1) : finished(results.filter(Boolean).length, results.length)));
   }
 
-  start(0);
+  if (resume) restore(resume);
+  else start(0);
 }

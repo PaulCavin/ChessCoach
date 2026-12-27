@@ -2,18 +2,19 @@
 import { asset, content } from "../app.js";
 import * as db from "../db.js";
 import { courseStates, strategyKey } from "../path.js";
+import { interrupted } from "../resume.js";
 import { esc, top } from "../ui.js";
 import { courseScreen } from "./lesson.js";
 
 const course = () => asset("generated/strategy.json");
 
 export async function strategy() {
-  const [data, lessons, runs] = await Promise.all([content(), course(), db.all("runs")]);
+  const [data, lessons, runs, waiting] = await Promise.all([content(), course(), db.all("runs"), interrupted()]);
   const states = courseStates(lessons, strategyKey, data.mastery, runs);
   const now = Date.now();
   const rows = lessons.map((x) => {
     const s = states.get(strategyKey(x.id));
-    const label = !s.card ? "" : s.card.due <= now ? "à revoir" : s.mastered ? "acquise" : "à refaire";
+    const label = waiting.some((w) => w.key === strategyKey(x.id)) ? "en cours" : !s.card ? "" : s.card.due <= now ? "à revoir" : s.mastered ? "acquise" : "à refaire";
     return `<li><a href="#/strategy/${x.id}"><span class="st ${s.mastered ? "done" : s.card ? "part" : ""}">${s.mastered ? "✓" : ""}</span><span>${esc(x.title)}</span><small>${label}</small></a></li>`;
   });
   return {

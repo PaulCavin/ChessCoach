@@ -12,7 +12,8 @@ import { review } from "../../app/js/fsrs.js";
 import { drill, explainMove, nameChoices, toItem } from "../../app/js/notation.js";
 import { courseStates, lessonForTag, lessonStates, nextInCourse, nextLesson, openingStates, strategyKey } from "../../app/js/path.js";
 import { estimate } from "../../app/js/rating.js";
-import { analyse, boardOf, legalCodes, newGame, opponentName, push, reply } from "../../app/js/session.js";
+import { signature, started, whereabouts } from "../../app/js/resume.js";
+import { analyse, boardOf, legalCodes, newGame, opponentName, push, reply, unfinished } from "../../app/js/session.js";
 import { dueTags, mistakesOf, nextPuzzle, tagStates } from "../../app/js/training.js";
 import { Chess } from "../../app/vendor/chess.js";
 
@@ -349,4 +350,28 @@ test("cours : une leçon due passe avant la suivante", () => {
   const { due } = states.get(strategyKey(a.id)).card;
   assert.equal(nextInCourse(states, due - 1).lesson.short, b.id);
   assert.equal(nextInCourse(states, due).lesson.short, a.id);
+});
+
+test("Reprise : ce qui est noté d'un exercice interrompu", () => {
+  const { items } = content.lessons.find((x) => !x.game);
+  const fresh = { k: 0, step: 0, missed: false, phase: "ask", results: [] };
+  assert.equal(started(items, fresh), false, "rien à reprendre avant la première réponse");
+  assert.equal(started(items, { ...fresh, missed: true }), true);
+  assert.equal(started(items, { ...fresh, k: 1, results: [true] }), true);
+  assert.equal(whereabouts(items, { ...fresh, k: 2 }), `exercice 3 sur ${items.length}`);
+  assert.equal(whereabouts(items, { ...fresh, k: 2, phase: "done" }), `exercice 4 sur ${items.length}`);
+  assert.equal(whereabouts(items, { ...fresh, k: items.length - 1, phase: "done" }), `exercice ${items.length} sur ${items.length}`);
+  const [line] = openings[0].lines;
+  const mine = line.steps.filter((s) => s.user).length;
+  assert.equal(whereabouts([line], { ...fresh, results: [true, false] }), `coup 3 sur ${mine}`);
+  assert.equal(signature(items), signature(structuredClone(items)));
+  assert.notEqual(signature(items), signature(items.slice(1)), "une leçon modifiée ne se reprend pas");
+});
+
+test("Reprise : la partie d'entraînement non terminée", () => {
+  const [drill, other] = Object.values(content.sparrings);
+  const played = { ...newGame({ sparring: drill }), moves: ["e2e4"] };
+  assert.equal(unfinished([played, newGame({ sparring: drill })], { sparring: drill.id }), played, "une partie sans coup ne compte pas");
+  assert.equal(unfinished([{ ...played, result: "loss" }], { sparring: drill.id }), null);
+  assert.equal(unfinished([played], { sparring: other.id }), null);
 });

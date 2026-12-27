@@ -54,6 +54,7 @@ export const get = async (store, key) => settled((await open()).transaction(stor
 export const all = async (store) => settled((await open()).transaction(store).objectStore(store).getAll());
 export const put = (store, value) => write([store], (tx) => tx.objectStore(store).put(value));
 export const putAll = (store, values) => write([store], (tx) => values.forEach((v) => tx.objectStore(store).put(v)));
+export const remove = (store, key) => write([store], (tx) => tx.objectStore(store).delete(key));
 /** Retire `keys` de `from` et écrit `value` dans `store`, en une seule fois. */
 export const replace = (from, keys, store, value) =>
   write([from, store], (tx) => {

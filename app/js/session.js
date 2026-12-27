@@ -40,6 +40,10 @@ export function newGame({ bot, sparring, opening, color }) {
   };
 }
 
+/** Dernière partie commencée et non terminée sur cette position (`sparring`) ou cette ouverture (`opening`). */
+export const unfinished = (games, { sparring = null, opening = null }) =>
+  games.findLast((g) => !g.result && g.moves.length && g.sparring === sparring && g.opening === opening && (sparring || opening)) || null;
+
 /** « 1000 » ou « L'Albatros (1250) ». */
 export function opponentName(game, content) {
   const style = game.style && content.styles.find((s) => s.id === game.style);
