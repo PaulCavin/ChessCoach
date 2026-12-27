@@ -2,6 +2,7 @@
 import { PIECES } from "../generated/board.js";
 import { $, errorCard, top } from "./ui.js";
 import { about, settings } from "./views/settings.js";
+import { daily } from "./views/daily.js";
 import { games, gameReport } from "./views/games.js";
 import { hub } from "./views/hub.js";
 import { lesson } from "./views/lesson.js";
@@ -14,6 +15,7 @@ import { mistakes, tactics, train } from "./views/train.js";
 
 const ROUTES = [
   [/^\/?$/, "", hub],
+  [/^\/today$/, "", daily],
   [/^\/lesson\/([\w-]+)$/, "", lesson],
   [/^\/settings$/, "", settings],
   [/^\/about$/, "", about],

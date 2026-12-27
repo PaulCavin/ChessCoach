@@ -61,3 +61,4 @@ label.btn:focus-within{outline:2px solid var(--blue);outline-offset:2px}
 .piece{aspect-ratio:1;min-height:40px;padding:2px;background:#9aa98a;color:#141412;border:2px solid transparent;border-radius:8px;font:inherit;cursor:pointer}
 .piece[aria-pressed=true]{border-color:#fff;background:#c8d6b4}[data-pos][aria-pressed=true]{border-color:var(--orange)}
 .compare td:nth-child(2){text-align:left}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
+.programme{list-style:none;margin:12px 0 0;padding:0}.programme li{padding:10px 0;border-top:1px solid var(--line)}
