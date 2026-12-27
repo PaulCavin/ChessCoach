@@ -6,10 +6,11 @@ import { estimateText } from "../rating.js";
 import { interrupted } from "../resume.js";
 import { dueTags, tagStates } from "../training.js";
 import { esc, refresh, top } from "../ui.js";
+import { dailyCard, dailyState } from "./daily.js";
 
 export async function hub() {
   if ((await db.setting("startElo")) === null) return onboarding();
-  const [data, est, progress, chesscom, games, mistakes, reviews, runs, book, letters, plans, waiting] = await Promise.all([
+  const [data, est, progress, chesscom, games, mistakes, reviews, runs, book, letters, plans, waiting, today] = await Promise.all([
     content(),
     currentEstimate(),
     states(),
@@ -22,6 +23,7 @@ export async function hub() {
     asset("generated/notation.json"),
     asset("generated/strategy.json"),
     interrupted(),
+    dailyState(Date.now()),
   ]);
   const now = Date.now();
   const here = stageFor(data, est.elo);
@@ -30,12 +32,12 @@ export async function hub() {
   const due = dueTags(tagStates(mistakes, reviews), now);
   const [last] = waiting;
   const resume = last
-    ? `<div class="row"><a class="btn main" href="${esc(last.path)}">Continuer : ${esc(last.title)}</a><span class="muted">${esc(last.where)}</span></div>`
+    ? `<div class="row"><a class="btn" href="${esc(last.path)}">Continuer : ${esc(last.title)}</a><span class="muted">${esc(last.where)}</span></div>`
     : "";
   const lesson = advice && last?.key === advice.lesson.id
     ? ""
     : advice
-    ? `<div class="row"><a class="btn${last ? "" : " main"}" href="#/lesson/${advice.lesson.id}">${esc(advice.lesson.title)}</a><span class="muted">${advice.why}</span></div>`
+    ? `<div class="row"><a class="btn" href="#/lesson/${advice.lesson.id}">${esc(advice.lesson.title)}</a><span class="muted">${advice.why}</span></div>`
     : '<p class="muted">Toutes les leçons sont faites. Les révisions reviendront à leur date.</p>';
   const review = due.length
     ? `<div class="row"><a class="btn" href="#/train/mistakes">Rejouer mes erreurs</a><span class="muted">${esc(data.tagLabels[due[0].tag].toLowerCase())}</span></div>`
@@ -61,7 +63,8 @@ export async function hub() {
     html: `<div class="top"><h1>Mon parcours</h1><a href="#/settings">Réglages</a></div>
 <div class="card"><div class="muted">Elo estimé par le jeu</div><div class="elo">${est.elo}</div>
 <p class="muted">${estimateText(est)}${chesscom ? ` Dernière cote Chess.com importée : ${chesscom}.` : ""} <a href="#/about">Comment c'est calculé</a></p></div>
-<div class="card"><b>Aujourd'hui</b>${resume}${lesson}${opening}${review}<div class="row">${play}</div></div>
+${dailyCard(today)}
+<div class="card"><b>Ou choisis toi-même</b>${resume}${lesson}${opening}${review}<div class="row">${play}</div></div>
 ${est.elo < 1000 ? reading + planning : planning + reading}
 ${data.stages.map((s) => stageCard(data, progress, s, s === here, waiting)).join("")}`,
   };

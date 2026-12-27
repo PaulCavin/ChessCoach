@@ -841,3 +841,31 @@ Photos rapprochées (les 96 images de D-024) : bonne position en premier 93 fois
 position fausse ; les coups joués sont parmi les suites 92 fois (93 avant).
 
 **Limite.** Au-delà de 16 demi-coups entre deux photos, seules les suites connues sont retrouvées.
+
+---
+
+## D-027 — Séance du jour (2026-12-27, demande de l'utilisateur)
+
+**Demande.** Environ 15 minutes composées selon les points faibles du joueur, avec ses erreurs qui reviennent au bon
+moment jusqu'à ce qu'elles soient acquises.
+
+**Choix.**
+- **Un seul bouton sur l'accueil, un seul écran** (`app/js/daily.js`, `views/daily.js`). Dans l'ordre : jusqu'à 4 erreurs
+  de parties, jusqu'à 2 problèmes ratés, une leçon (une deuxième si elle est due et qu'il reste du temps), puis des
+  problèmes neufs jusqu'à 15 minutes. Les durées par étape sont des estimations, pas des mesures.
+- **Points faibles** (`weaknesses` dans `training.js`, seul classement de l'appli) : les erreurs des bilans, par type de la
+  taxonomie, chacune comptant moitié moins après 45 jours. Les erreurs acquises ne comptent plus. Aucun type ajouté.
+- Le point faible choisit les erreurs neuves, la leçon neuve (à une étape au plus de celle du joueur) et un problème neuf
+  sur deux, si des problèmes de ce thème existent à sa portée. Une leçon commencée ou due passe avant.
+- **Suivi position par position.** D-013 planifie des types d'erreur, pour ne pas entraîner la mémoire d'une position.
+  La séance suit en plus chaque position, avec le même calcul FSRS sur les réponses déjà enregistrées : c'est ce que
+  demande « jusqu'à ce qu'elles soient acquises ». « Rejouer mes erreurs » garde la règle de D-013.
+- **Acquise** : 3 réussites de suite, à des jours différents. Une réponse moyenne ne compte ni pour ni contre ; un échec
+  remet à zéro. Même règle pour les problèmes ratés.
+- **Encore une fois** : une position ratée est reposée en fin de séance (4 au plus), sans être enregistrée ni comptée,
+  car la solution vient d'être montrée.
+- **Reprise** (D-025) : la séance est notée à chaque étape, et la leçon utilise le même marque-page que son propre écran.
+  Le lendemain, une nouvelle séance est composée ; ce qui n'a pas été vu y revient.
+- Stockage dans `kv`, sous `daily`. Ni la base, ni la taxonomie, ni les formats existants ne changent.
+
+**Limite.** Sans partie analysée, la séance se règle seulement sur le niveau.
