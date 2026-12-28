@@ -954,3 +954,22 @@ avec leur page, dans les *Chess Notes* d'Edward Winter.
 
 **À reprendre** si l'utilisateur fournit des pages du livre : suivre son plan et ses exemples, toujours sans copier ses
 phrases.
+
+---
+
+## D-031 — « Mon livre » : les pages du joueur, sur son téléphone (2026-12-28, demande de l'utilisateur)
+
+**Demande.** L'utilisateur possède le *Bréviaire* et veut son contenu dans l'appli. D-030 explique pourquoi il ne peut pas
+être publié ici ; ses propres pages, gardées sur son téléphone, ne sont pas publiées.
+
+**Choix.**
+- `app/js/book.js`, `views/book.js` : des photos de pages, réduites à 2000 pixels, numérotées toutes seules à partir de la
+  première. N'importe quel livre convient. Aucune page n'est envoyée.
+- **Un échiquier libre sous la page** : les deux camps jouent, on revient en arrière, on recopie un diagramme, et
+  Stockfish donne son avis sur la position. Chaque page garde ses coups.
+- **Base IndexedDB à part** (`chesscoach-book`) : ni la structure de la base existante ni la sauvegarde ne changent. Les
+  pages n'entrent pas dans la sauvegarde, qui deviendrait énorme et peut être partagée ; l'appli le dit.
+- Écartés pour l'instant : lire le texte ou les diagrammes automatiquement (fiabilité non mesurée sur un vieux livre), et
+  les fichiers PDF, qui demandent d'embarquer un lecteur.
+
+**Limite.** Testé avec des pages fabriquées, sur un téléphone simulé, pas avec de vraies photos du livre.

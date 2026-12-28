@@ -18,13 +18,14 @@ const COURSES = {
     text: "Roquer, frapper en f7, oser un gambit, suivre un plan : sept principes autour du « Bréviaire des échecs », montrés par huit parties. Conseillé à partir de 800 environ.",
     of: "du joueur de la partie",
     key: breviaryKey,
+    more: '<div class="card"><b>Mon livre</b><p class="muted">Tu as le livre ? Ajoute tes pages en photos : elles restent sur ce téléphone.</p><div class="row"><a class="btn" href="#/book">Ouvrir mon livre</a></div></div>',
   },
 };
 
 const lessonsOf = (path) => asset(`generated/${path}.json`);
 
 async function overview(path) {
-  const { title, text, of, key } = COURSES[path];
+  const { title, text, of, key, more = "" } = COURSES[path];
   const [data, lessons, runs, waiting] = await Promise.all([content(), lessonsOf(path), db.all("runs"), interrupted()]);
   const states = courseStates(lessons, key, data.mastery, runs);
   const now = Date.now();
@@ -37,7 +38,7 @@ async function overview(path) {
     html: `${top(title, "#/")}
 <p class="muted">${text}</p>
 <p class="muted">Après chaque coup, tu vois celui ${of} et le meilleur selon Stockfish, avec leur éval en pions, du point de vue ${of}.</p>
-<div class="card"><ul class="list" style="margin-top:0">${rows.join("")}</ul></div>
+<div class="card"><ul class="list" style="margin-top:0">${rows.join("")}</ul></div>${more}
 <p class="muted">${esc(lessons[0].source)}</p>`,
   };
 }

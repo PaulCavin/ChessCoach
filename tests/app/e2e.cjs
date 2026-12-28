@@ -264,8 +264,8 @@ async function main() {
   await shot("28-tartakover");
   await go("#/strategy", "Stratégie avec Capablanca");
   await shot("28-strategie");
-  const played = [["strategy", "toutes-les-pieces"], ["strategy", "menace"], ["strategy", "pion-passe"], ["tartakover", "roquer"], ["tartakover", "f7"], ["tartakover", "plan"]];
-  for (const [course, id] of played) {
+  const walked = [["strategy", "toutes-les-pieces"], ["strategy", "menace"], ["strategy", "pion-passe"], ["tartakover", "roquer"], ["tartakover", "f7"], ["tartakover", "plan"]];
+  for (const [course, id] of walked) {
     const x = plans[course].find((l) => l.id === id);
     await go(`#/${course}/${id}`, x.title);
     if (id === "roquer") await shot("29-lecon-tartakover");

@@ -4,6 +4,7 @@ import { $, errorCard, top } from "./ui.js";
 import { about, settings } from "./views/settings.js";
 import { daily } from "./views/daily.js";
 import { endgame, endgames } from "./views/endgames.js";
+import { book, bookPage } from "./views/book.js";
 import { games, gameReport } from "./views/games.js";
 import { hub } from "./views/hub.js";
 import { lesson } from "./views/lesson.js";
@@ -27,6 +28,8 @@ const ROUTES = [
   [/^\/notation\/([\w-]+)$/, "", notationLesson],
   [/^\/strategy$/, "", strategy],
   [/^\/strategy\/([\w-]+)$/, "", strategyLesson],
+  [/^\/book$/, "", book],
+  [/^\/book\/(\d+)$/, "", bookPage],
   [/^\/tartakover$/, "", breviary],
   [/^\/tartakover\/([\w-]+)$/, "", breviaryLesson],
   [/^\/openings$/, "openings", openings],

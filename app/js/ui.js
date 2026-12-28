@@ -28,5 +28,12 @@ export const RESULT = { win: "Gagné", draw: "Nulle", loss: "Perdu" };
 export const errorCard = (text, retry = false) =>
   `<p class="no" role="alert">${esc(text)}</p>${retry ? '<div class="row"><button class="btn" id="retry">Réessayer</button></div>' : ""}`;
 
+export const NAMES = ["", "pion", "cavalier", "fou", "tour", "dame", "roi"];
+export const she = (piece) => [4, 5].includes(piece & 7);
+
+/** Palette pour poser des pièces : blanches, case vide, noires. */
+export const PIECE_CODES = [6, 5, 4, 3, 2, 1, 0, 14, 13, 12, 11, 10, 9];
+export const pieceKey = (code, on = false) => `<button class="piece" data-piece="${code}" aria-pressed="${on}" aria-label="${code ? `${NAMES[code & 7]} ${code >> 3 ? "noir" : "blanc"}${she(code) ? (code >> 3 ? "e" : "he") : ""}` : "Vider la case"}">${code ? `<svg viewBox="0 0 45 45"><use href="#${code >> 3 ? "b" : "w"}${" pnbrqk"[code & 7]}" width="45" height="45"/></svg>` : "✕"}</button>`;
+
 /** Réaffiche l'écran courant après un changement de données. */
 export const refresh = () => dispatchEvent(new Event("hashchange"));
