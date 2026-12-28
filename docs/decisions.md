@@ -822,7 +822,7 @@ reflets, vues rasantes, photos recadrées.
 **Choix.**
 - Sous l'échiquier : `<`, le dernier coup joué, lecture ou pause, `>`. Même commande partout où une ligne défile
   (`runItems`) : parties modèles, cours de stratégie, lignes d'ouverture, séance du jour.
-- **2 secondes par coup** au lieu de 0,45 (0,9 pour les lignes commentées). La réponse à un coup du joueur part après
+- **1,5 seconde par coup** au lieu de 0,45 (0,9 pour les lignes commentées). La réponse à un coup du joueur part après
   0,9 seconde, car la position est déjà connue.
 - Toucher une flèche pendant le défilement met en pause : c'est alors le joueur qui avance. Un commentaire déjà lu
   réapparaît quand on repasse sur son coup.

@@ -11,7 +11,7 @@ const GREEN = "#3ca63c";
 const BLUE = "#7fb3e5";
 
 /** Temps laissé pour voir un coup avant que le suivant ne parte tout seul, en ms. */
-export const PACE = 2000;
+export const PACE = 1500;
 const REPLY = 900; // quand la position est déjà connue : début, coup du joueur, commentaire lu
 
 const icon = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;

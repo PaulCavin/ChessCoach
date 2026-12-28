@@ -111,7 +111,7 @@ async function main() {
   await arrive("1. e4");
   const seen = Date.now();
   await arrive("1… c6");
-  assert.ok(Date.now() - seen > 1700, "un coup doit rester affiché environ deux secondes");
+  assert.ok(Date.now() - seen > 1250, "un coup doit rester affiché environ une seconde et demie");
   await auto.tap();
   await page.getByText("En pause").waitFor();
   await page.waitForTimeout(2500);
@@ -424,7 +424,7 @@ async function main() {
   await shot("16-ouverture");
   await page.locator('[data-plan="0"]').tap();
   await page.getByText(quiet.plans[0].line).waitFor();
-  await page.waitForTimeout(2000 * quiet.plans[0].moves.length);
+  await page.waitForTimeout(1500 * quiet.plans[0].moves.length);
   await shot("17-plan");
   await page.locator('[data-show="0"]').tap();
   await page.locator("#go").waitFor();
