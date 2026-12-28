@@ -112,12 +112,15 @@ async function main() {
   await page.locator("#color").selectOption("black");
   await page.locator("#go").tap();
   let game;
+  let seen = 0;
   for (let guard = 0; guard < 300; guard++) {
     await page.waitForFunction(() => /À toi de jouer|Gagné|Perdu|Nulle/.test(document.querySelector("#panel")?.textContent));
     game = (await rows("games")).at(-1);
     if (game.result) break;
     const board = new Chess(game.startFen);
     game.moves.forEach((m) => board.move(m));
+    assert.ok(board.turn() === "b" && game.moves.length > seen, "le test joue trop tôt");
+    seen = game.moves.length;
     const moves = board.moves({ verbose: true });
     const move = moves[(guard * 7919) % moves.length];
     if (guard === 4) {
@@ -125,8 +128,10 @@ async function main() {
       await page.reload(); // Android ferme l'appli en pleine partie
       await page.getByText("À toi de jouer").waitFor();
     }
+    const before = await page.locator("#moves").textContent();
     await tap(move.from + move.to + (move.promotion ? "q" : ""));
-    await page.waitForFunction((n) => document.querySelector("#moves").textContent.split(" ").length > n, game.moves.length + 1);
+    // Attendre que le coup soit affiché : le panneau dit encore « À toi de jouer » pendant son enregistrement.
+    await page.waitForFunction((text) => document.querySelector("#moves").textContent !== text, before);
   }
   assert.ok(game.result, "la partie doit se terminer");
   await page.getByText(/Moment 1 sur/).waitFor({ timeout: 120000 });
