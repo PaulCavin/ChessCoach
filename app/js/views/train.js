@@ -7,11 +7,11 @@ import * as db from "../db.js";
 import { AGAIN, GOOD } from "../fsrs.js";
 import { lessonForTag } from "../path.js";
 import { legalCodes, REPORT_DEPTH } from "../session.js";
-import { dueTags, gradeLoss, nextPuzzle, tagStates } from "../training.js";
+import { dueTags, gradeLoss, nextPuzzle, puzzleLevel, tagStates } from "../training.js";
 import { $, BOARD, day, errorCard, esc, fr, on, pawns, plural, refresh, top } from "../ui.js";
 import { endgameAdvice } from "./endgames.js";
 
-const THEMES = {
+export const THEMES = {
   free: "Pièce en prise",
   fork: "Fourchette",
   mate: "Mat en 1, 2 ou 3",
@@ -20,8 +20,6 @@ const THEMES = {
   endgame: "Finales",
   quiet: "Coup calme",
 };
-
-const puzzleLevel = (elo) => (elo < 1100 ? 1 : elo < 1500 ? 2 : 3);
 
 async function mistakeStates() {
   return tagStates(await db.all("mistakes"), await db.all("reviews"));
@@ -116,29 +114,36 @@ export async function tactics(theme = null) {
         const [est, tries] = await Promise.all([currentEstimate(), db.all("tactics")]);
         if (alive()) ask(nextPuzzle(puzzles, tries, { theme, level: puzzleLevel(est.elo), now: Date.now() }));
       };
-      const ask = (p) => {
-        const finish = async (ok, played) => {
-          const line = `<p class="muted">${esc(p.line)}</p>`;
-          const title = ok ? "Bien vu" : "À retenir";
-          const wrong = ok || !played ? "" : `<p>${esc(sanOfUci(p.fen, played))} n'était pas le bon coup.</p>`;
-          if (!ok) view.solution(p.best, played);
-          $("#panel").innerHTML = `<div class="big ${ok ? "ok" : "no"}">${title}</div>${wrong}<p>La solution : <b>${esc(sanOfUci(p.fen, p.best))}</b>. ${theme ? "" : `Thème : ${themeName(p.theme)}.`}</p>${line}
-<div class="row"><button class="btn main" id="next">Suivant</button></div>`;
-          on("next", next);
-          try {
-            await db.put("tactics", { puzzle: p.id, ok, ts: Date.now() });
-          } catch (error) {
-            if (alive()) $("#panel").insertAdjacentHTML("beforeend", errorCard(`Réponse non enregistrée : ${error.message}`));
-          }
-        };
-        const view = oneMove(p.fen, (uci) => finish(uci === p.best, uci));
-        $("#panel").innerHTML = `<div class="big">Trouve le meilleur coup</div><p class="muted">${turnText(p.fen)}</p>
-<div class="row"><button class="btn" id="show">Voir la solution</button></div>`;
-        on("show", () => finish(false, null));
-      };
+      const save = (p, ok) => db.put("tactics", { puzzle: p.id, ok, ts: Date.now() });
+      const ask = (p) => askPuzzle(p, { alive, next, themed: Boolean(theme), save: (ok) => save(p, ok) });
       next();
     },
   };
+}
+
+/**
+ * Pose un exercice dans l'échiquier et le panneau de la page. `save(ok)` enregistre la réponse, `next` passe à la suite.
+ * `themed` : le joueur connaît déjà le thème.
+ */
+export function askPuzzle(p, { alive, next, save, themed = false, label = "Suivant", lead = "Trouve le meilleur coup" }) {
+  const finish = async (ok, played) => {
+    const line = `<p class="muted">${esc(p.line)}</p>`;
+    const title = ok ? "Bien vu" : "À retenir";
+    const wrong = ok || !played ? "" : `<p>${esc(sanOfUci(p.fen, played))} n'était pas le bon coup.</p>`;
+    if (!ok) view.solution(p.best, played);
+    $("#panel").innerHTML = `<div class="big ${ok ? "ok" : "no"}">${title}</div>${wrong}<p>La solution : <b>${esc(sanOfUci(p.fen, p.best))}</b>. ${themed ? "" : `Thème : ${themeName(p.theme)}.`}</p>${line}
+<div class="row"><button class="btn main" id="next">${label}</button></div>`;
+    on("next", next);
+    try {
+      await save(ok);
+    } catch (error) {
+      if (alive()) $("#panel").insertAdjacentHTML("beforeend", errorCard(`Réponse non enregistrée : ${error.message}`));
+    }
+  };
+  const view = oneMove(p.fen, (uci) => finish(uci === p.best, uci));
+  $("#panel").innerHTML = `<div class="big">${lead}</div><p class="muted">${turnText(p.fen)}</p>
+<div class="row"><button class="btn" id="show">Voir la solution</button></div>`;
+  on("show", () => finish(false, null));
 }
 
 const themeName = (theme) => (theme.startsWith("mate") ? `mat en ${theme.at(-1)}` : THEMES[theme].toLowerCase());
@@ -160,45 +165,51 @@ export async function mistakes(tag = null) {
   const lesson = lessonForTag(data, state.tag, est.elo);
   return {
     html: `${top("Rejouer mes erreurs", "#/train")}${BOARD}<div class="card panel" id="panel" aria-live="polite"></div>
-<p class="muted">Partie ${esc(m.label)}, coup ${m.number}, ${day(m.ts)}.</p>`,
-    ready(alive) {
-      const view = oneMove(m.fen, answer);
-      const panel = $("#panel");
-      panel.innerHTML = `<div class="big">Tu t'es trompé ici</div><p>Que joues-tu cette fois ?</p><p class="muted">${turnText(m.fen)}</p>
-<div class="row"><button class="btn" id="show">Voir la solution</button></div>`;
-      on("show", () => finish(AGAIN, null, ""));
-
-      async function answer(uci) {
-        if (uci === m.best) return finish(GOOD, uci, "C'est le coup préféré de Stockfish.");
-        if (uci === m.played) return finish(AGAIN, uci, "C'est le coup que tu avais joué dans la partie.");
-        panel.innerHTML = '<p class="muted">Stockfish regarde ton coup…</p>';
-        try {
-          const loss = await lossOf(m, uci);
-          const text = `Ton coup cède ${pawns(loss)} pion${loss >= 200 ? "s" : ""} par rapport au meilleur.`;
-          if (alive()) finish(gradeLoss(loss), uci, loss < 50 ? "Ton coup est aussi bon, ou presque." : text);
-        } catch (error) {
-          if (!alive()) return;
-          panel.innerHTML = errorCard(error.message, true);
-          on("retry", () => answer(uci));
-        }
-      }
-
-      async function finish(grade, uci, text) {
-        const [cls, title] = grade === GOOD ? ["ok", "Corrigé"] : grade === AGAIN ? ["no", "Pas encore"] : ["", "Mieux, pas idéal"];
-        view.solution(m.best, uci);
-        panel.innerHTML = `<div class="big ${cls}">${title}</div>${text ? `<p>${text}</p>` : ""}
-<p>Meilleur coup : <b class="ok">${esc(fr(m.bestSan))}</b>. Dans la partie : <b class="no">${esc(fr(m.san))}</b>.</p>
-<p class="muted">${esc(data.tagLabels[state.tag])}${lesson ? ` : <a href="#/lesson/${lesson.id}">revoir « ${esc(lesson.title)} »</a>` : ""}</p>
-<div class="row"><button class="btn main" id="next">Position suivante</button></div><div id="save"></div>`;
-        on("next", refresh);
-        try {
-          await db.put("reviews", { tag: state.tag, mistake: m.id, grade, ts: Date.now() });
-        } catch (error) {
-          if (alive()) $("#save").innerHTML = errorCard(`Réponse non enregistrée : ${error.message}`);
-        }
-      }
-    },
+${mistakeSource(m)}`,
+    ready: (alive) => askMistake(m, { data, lesson, alive, next: refresh, save: (grade) => saveReview(m, grade) }),
   };
+}
+
+export const saveReview = (m, grade) => db.put("reviews", { tag: m.tag, mistake: m.id, grade, ts: Date.now() });
+export const mistakeSource = (m) => `<p class="muted">Partie ${esc(m.label)}, coup ${m.number}, ${day(m.ts)}.</p>`;
+
+/** Fait rejouer une position ratée dans l'échiquier et le panneau de la page. `save(note)` enregistre la réponse. */
+export function askMistake(m, { data, lesson, alive, next, save, label = "Position suivante", lead = "Tu t'es trompé ici" }) {
+  const view = oneMove(m.fen, answer);
+  const panel = $("#panel");
+  panel.innerHTML = `<div class="big">${lead}</div><p>Que joues-tu cette fois ?</p><p class="muted">${turnText(m.fen)}</p>
+<div class="row"><button class="btn" id="show">Voir la solution</button></div>`;
+  on("show", () => finish(AGAIN, null, ""));
+
+  async function answer(uci) {
+    if (uci === m.best) return finish(GOOD, uci, "C'est le coup préféré de Stockfish.");
+    if (uci === m.played) return finish(AGAIN, uci, "C'est le coup que tu avais joué dans la partie.");
+    panel.innerHTML = '<p class="muted">Stockfish regarde ton coup…</p>';
+    try {
+      const loss = await lossOf(m, uci);
+      const text = `Ton coup cède ${pawns(loss)} pion${loss >= 200 ? "s" : ""} par rapport au meilleur.`;
+      if (alive()) finish(gradeLoss(loss), uci, loss < 50 ? "Ton coup est aussi bon, ou presque." : text);
+    } catch (error) {
+      if (!alive()) return;
+      panel.innerHTML = errorCard(error.message, true);
+      on("retry", () => answer(uci));
+    }
+  }
+
+  async function finish(grade, uci, text) {
+    const [cls, title] = grade === GOOD ? ["ok", "Corrigé"] : grade === AGAIN ? ["no", "Pas encore"] : ["", "Mieux, pas idéal"];
+    view.solution(m.best, uci);
+    panel.innerHTML = `<div class="big ${cls}">${title}</div>${text ? `<p>${text}</p>` : ""}
+<p>Meilleur coup : <b class="ok">${esc(fr(m.bestSan))}</b>. Dans la partie : <b class="no">${esc(fr(m.san))}</b>.</p>
+<p class="muted">${esc(data.tagLabels[m.tag])}${lesson ? ` : <a href="#/lesson/${lesson.id}">revoir « ${esc(lesson.title)} »</a>` : ""}</p>
+<div class="row"><button class="btn main" id="next">${label}</button></div><div id="save"></div>`;
+    on("next", next);
+    try {
+      await save(grade);
+    } catch (error) {
+      if (alive()) $("#save").innerHTML = errorCard(`Réponse non enregistrée : ${error.message}`);
+    }
+  }
 }
 
 /** Perte d'un autre coup que celui de la partie, à la même profondeur que le bilan. */

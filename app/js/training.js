@@ -1,6 +1,10 @@
 // Ce que le joueur a raté et doit revoir : positions de ses parties (par type d'erreur, D-013) et tactique.
 import { AGAIN, GOOD, HARD, review } from "./fsrs.js";
 
+/** Réussites de suite, à des jours différents, pour qu'une erreur soit acquise (D-027). */
+export const SPACED = 3;
+const DAY = 86400000;
+
 /** Positions à rejouer tirées d'un bilan. `source` : identifiant stable de la partie. */
 export function mistakesOf(source, label, report, ts) {
   return report.moments
@@ -47,6 +51,9 @@ export function dueTags(states, now) {
   return [...due, ...fresh];
 }
 
+/** Niveau de tactique (1 à 3) d'un joueur. */
+export const puzzleLevel = (elo) => (elo < 1100 ? 1 : elo < 1500 ? 2 : 3);
+
 /** Prochain exercice de tactique : un raté dont la révision est due, sinon un exercice neuf du bon niveau. */
 export function nextPuzzle(puzzles, tries, { theme = null, level = 1, now, random = Math.random }) {
   const cards = new Map();
@@ -64,4 +71,51 @@ export function nextPuzzle(puzzles, tries, { theme = null, level = 1, now, rando
   const closest = Math.min(...fresh.map(gap));
   const best = fresh.filter((p) => gap(p) === closest);
   return best[Math.floor(random() * best.length)];
+}
+
+// --- suivi position par position (D-027) ------------------------------------------------------------------------
+
+export const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+
+/** Suivi d'une position : sa carte FSRS et ses réussites de suite, une par jour au plus. */
+export function follow(answers) {
+  let card = null;
+  let streak = 0;
+  let last = null;
+  for (const { grade, ts } of answers) {
+    card = review(card, grade, ts);
+    if (grade === AGAIN) [streak, last] = [0, null];
+    else if (grade >= GOOD && (last === null || !sameDay(last, ts))) [streak, last] = [streak + 1, ts];
+  }
+  return { card, streak, acquired: streak >= SPACED };
+}
+
+function group(rows, key, value) {
+  const out = new Map();
+  for (const r of rows) out.set(r[key], [...(out.get(r[key]) || []), value(r)]);
+  return out;
+}
+
+/** Chaque erreur de partie avec son suivi. */
+export function followMistakes(mistakes, reviews) {
+  const answers = group(reviews, "mistake", (r) => r);
+  return mistakes.map((m) => ({ m, ...follow(answers.get(m.id) || []) }));
+}
+
+/** Exercices de tactique ratés au moins une fois, avec leur suivi. */
+export function followPuzzles(tactics) {
+  const answers = group(tactics, "puzzle", (t) => ({ grade: t.ok ? GOOD : AGAIN, ts: t.ts }));
+  return [...answers].filter(([, list]) => list.some((a) => a.grade === AGAIN)).map(([id, list]) => ({ id, ...follow(list) }));
+}
+
+/** Types d'erreur non acquis, du plus pesant au plus léger. Une erreur compte moitié moins après 45 jours. */
+export function weaknesses(followed, now) {
+  const weight = new Map();
+  const count = new Map();
+  for (const { m, acquired } of followed) {
+    if (acquired) continue;
+    weight.set(m.tag, (weight.get(m.tag) || 0) + 0.5 ** (Math.max(0, now - m.ts) / (45 * DAY)));
+    count.set(m.tag, (count.get(m.tag) || 0) + 1);
+  }
+  return [...weight].sort((a, b) => b[1] - a[1]).map(([tag]) => ({ tag, count: count.get(tag) }));
 }

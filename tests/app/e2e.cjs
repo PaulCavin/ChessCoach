@@ -510,6 +510,68 @@ async function main() {
   assert.ok(puzzles.some((p) => p.theme === "free"));
   step("tactique");
 
+  // --- séance du jour : programme, coupure en pleine séance, position reposée à la fin, résumé ---
+  await go("#/", "Mon parcours");
+  await shot("36-accueil-seance");
+  await page.getByRole("link", { name: "Commencer ma séance" }).tap();
+  await page.getByText(/Environ \d+ minutes/).waitFor();
+  await page.getByText("Ton point faible en ce moment").waitFor();
+  await shot("37-programme");
+  const counts = async () => Promise.all(["reviews", "tactics", "runs"].map(async (s) => (await rows(s)).length));
+  const start = await counts();
+  await page.locator("#start").tap();
+  const session = () => page.evaluate(async () => (await import("./js/db.js")).setting("daily"));
+  const planned = (await (await page.waitForFunction(async () => (await import("./js/db.js")).setting("daily"))).jsonValue()).steps;
+  assert.equal(planned[0].kind, "mistake");
+  let reopened = false;
+  let failed = 0;
+  for (let k = 0; ; k++) {
+    const state = await session();
+    if (state.finished) break;
+    assert.equal(state.k, k);
+    const at = state.steps[k];
+    await page.getByText(`Étape ${k + 1} sur ${state.steps.length}`).waitFor();
+    if (at.kind === "lesson") {
+      await shot("38-seance-lecon");
+      await page.locator("#start, #resume").first().tap();
+      if (!reopened) {
+        // Android ferme l'appli au milieu de la leçon : même étape, même exercice.
+        reopened = true;
+        while (!(await page.locator("#next").count())) await page.locator("#show, #go").first().tap({ timeout: 500 }).catch(() => {});
+        await page.waitForTimeout(150);
+        await page.evaluate(() => (location.hash = "#/"));
+        await page.reload();
+        await page.getByRole("link", { name: "Continuer ma séance" }).tap();
+        await page.getByText(`Étape ${k + 1} sur ${state.steps.length}`).waitFor();
+        await page.locator("#resume").tap();
+      }
+      for (const limit = Date.now() + 60000; !(await page.getByText("Prochaine révision").count()); ) {
+        assert.ok(Date.now() < limit, "la leçon de la séance doit se terminer");
+        await page.locator("#show, #go, #count ~ .panel #next").first().tap({ timeout: 500 }).catch(() => {});
+      }
+    } else {
+      await page.locator("#show").waitFor();
+      if (k === 0) await shot("39-seance-erreur");
+      const item = at.kind === "mistake" ? (await rows("mistakes")).find((x) => x.id === at.id) : puzzles.find((x) => x.id === at.id);
+      if (failed < 2 && !at.retry) {
+        failed++;
+        await page.locator("#show").tap();
+      } else await tap(item.best);
+    }
+    await page.locator("#next").tap(); // sans attendre : l'étape ne doit pas être reposée
+    await page.waitForFunction(async (n) => (await (await import("./js/db.js")).setting("daily")).k > n, k);
+  }
+  await page.getByText("Séance terminée").waitFor();
+  await shot("40-resume");
+  const played = await session();
+  assert.equal(played.steps.filter((s) => s.retry).length, 2);
+  const kinds = (kind) => planned.filter((s) => s.kind === kind).length;
+  const end = await counts();
+  assert.deepEqual(end.map((n, i) => n - start[i]), [kinds("mistake"), kinds("puzzle"), kinds("lesson")], "les positions reposées ne sont pas enregistrées");
+  await go("#/", "Mon parcours");
+  await page.getByRole("link", { name: "Voir le résumé" }).waitFor();
+  step(`séance du jour (${planned.length} étapes)`);
+
   // --- import ---
   await go("#/games", "Mes parties");
   await page.locator("#user").fill("coachtest");
