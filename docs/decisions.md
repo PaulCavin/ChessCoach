@@ -842,6 +842,21 @@ position fausse ; les coups joués sont parmi les suites 92 fois (93 avant).
 
 **Limite.** Au-delà de 16 demi-coups entre deux photos, seules les suites connues sont retrouvées.
 
+### Complément : parcourir une partie avec des flèches (2026-12-28, demande de l'utilisateur)
+
+**Demande.** Dans la partie modèle de Réti, les coups passent trop vite, et il manque des flèches pour reculer et avancer.
+
+**Choix.**
+- Sous l'échiquier : `<`, le dernier coup joué, lecture ou pause, `>`. Même commande partout où une ligne défile
+  (`runItems`) : parties modèles, cours de stratégie, lignes d'ouverture, séance du jour.
+- **2 secondes par coup** au lieu de 0,45 (0,9 pour les lignes commentées). La réponse à un coup du joueur part après
+  0,9 seconde, car la position est déjà connue.
+- Toucher une flèche pendant le défilement met en pause : c'est alors le joueur qui avance. Un commentaire déjà lu
+  réapparaît quand on repasse sur son coup.
+- `>` s'arrête devant un coup à trouver, sinon elle donnerait la réponse. Revoir des coups ne change ni le résultat ni
+  l'avancée enregistrée.
+- Appli autonome seulement ; la version Termux garde son défilement.
+
 ---
 
 ## D-027 — Séance du jour (2026-12-27, demande de l'utilisateur)
