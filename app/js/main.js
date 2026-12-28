@@ -2,6 +2,8 @@
 import { PIECES } from "../generated/board.js";
 import { $, errorCard, top } from "./ui.js";
 import { about, settings } from "./views/settings.js";
+import { daily } from "./views/daily.js";
+import { endgame, endgames } from "./views/endgames.js";
 import { games, gameReport } from "./views/games.js";
 import { hub } from "./views/hub.js";
 import { lesson } from "./views/lesson.js";
@@ -9,14 +11,17 @@ import { notation, notationDrill, notationLesson } from "./views/notation.js";
 import { gambits, opening, openings } from "./views/openings.js";
 import { photoGame, photos } from "./views/photos.js";
 import { board, setup } from "./views/play.js";
+import { progress } from "./views/progress.js";
 import { breviary, breviaryLesson, strategy, strategyLesson } from "./views/strategy.js";
 import { mistakes, tactics, train } from "./views/train.js";
 
 const ROUTES = [
   [/^\/?$/, "", hub],
+  [/^\/today$/, "", daily],
   [/^\/lesson\/([\w-]+)$/, "", lesson],
   [/^\/settings$/, "", settings],
   [/^\/about$/, "", about],
+  [/^\/progress$/, "", progress],
   [/^\/notation$/, "", notation],
   [/^\/notation\/drill\/(\w+)$/, "", notationDrill],
   [/^\/notation\/([\w-]+)$/, "", notationLesson],
@@ -32,6 +37,8 @@ const ROUTES = [
   [/^\/train$/, "train", train],
   [/^\/train\/tactics(?:\/(\w+))?$/, "train", tactics],
   [/^\/train\/mistakes(?:\/(\w+))?$/, "train", mistakes],
+  [/^\/endgames$/, "train", endgames],
+  [/^\/endgames\/([\w-]+)$/, "train", endgame],
   [/^\/games$/, "games", games],
   [/^\/photos$/, "games", photos],
   [/^\/photos\/(photo:\w+)$/, "games", photoGame],

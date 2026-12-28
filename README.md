@@ -73,6 +73,7 @@ Chess.com et bilans, le tout sur le téléphone et hors connexion. Ouvrez **http
 
 Ce qu'elle a en plus de la version Python (D-021) :
 
+- **Séance du jour** (D-027) : environ 15 minutes choisies d'après vos erreurs, qui reviennent jusqu'à être acquises.
 - **Lire les coups** (D-022) : onze leçons de notation, de la case à une partie de Capablanca, et trois entraînements.
 - **Stratégie avec Capablanca** (D-023) : huit idées, montrées par cinq de ses parties, tirées de son livre de 1921.
 - **Principes avec Tartakover** (D-030) : sept principes autour du « Bréviaire des échecs », montrés par huit parties ;
@@ -82,6 +83,9 @@ Ce qu'elle a en plus de la version Python (D-021) :
   erreur typique et la bonne défense.
 - **Partie en photos** (D-024) : photographiez un vrai échiquier tous les deux ou trois coups. L'appli retrouve les coups,
   pose une question quand elle hésite, puis explique les erreurs. Un gambit connu est reconnu sur une seule photo (D-026). Les photos ne quittent pas le téléphone.
+- **Bilan de progression** (D-028) : Elo estimé partie après partie, erreurs par type et par phase de jeu, comparées à avant.
+- **23 finales à jouer** (D-029) : mats de base, pions, tours, pièces mineures, à gagner ou à tenir contre Stockfish. Un coup
+  qui laisse échapper le résultat est signalé aussitôt et peut se reprendre.
 - **8 adversaires originaux**, de 840 à 1500, chacun avec son répertoire inhabituel.
 
 Pour la modifier : `python -m chesscoach.app.build` après un changement de leçon ou d'adversaire, puis

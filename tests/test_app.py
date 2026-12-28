@@ -9,6 +9,8 @@ import pytest
 from chesscoach.app import build
 from chesscoach.app.puzzles import QUOTAS, select, theme_of
 from chesscoach.learn import notation, strategy, tartakover
+from chesscoach.learn.curriculum import SPARRINGS
+from chesscoach.learn.endgames import ENDGAMES, FAMILIES, UNTIL
 from chesscoach.learn.openings import ALL, GAMBITS, OPENINGS
 from chesscoach.learn.openings_facts import FACTS, position
 from chesscoach.play.styles import STYLES, book
@@ -185,3 +187,18 @@ def test_tartakover_lessons_name_their_player_and_their_source():
     assert all(x["book"] for x in lessons.values()), "dire ce qui vient du livre, ou que rien n'a été vérifié"
     assert lessons["gambit"]["items"][0]["prompt"] == "Quel coup joue Kesten ?"
     assert lessons["plan"]["items"][0]["who"] == "Tartakover" and lessons["plan"]["items"][0]["flip"]
+
+
+def test_endgames_are_playable_and_match_the_lessons():
+    assert len({e.id for e in ENDGAMES}) == len(ENDGAMES)
+    assert {e.family for e in ENDGAMES} == set(FAMILIES)
+    for e in ENDGAMES:
+        assert e.goal in ("win", "draw") and e.until in UNTIL and e.method
+        assert len(set(e.fens)) == len(e.fens) >= 2, e.id
+        boards = e.boards()
+        for board in boards:
+            assert board.is_valid() and not board.is_game_over(), f"{e.id} {board.fen()}"
+            assert len(board.piece_map()) <= 16
+        if e.id in SPARRINGS:  # même position dans la leçon : les résultats comptent pour les deux
+            assert SPARRINGS[e.id].goal == e.goal
+            assert SPARRINGS[e.id].fen in [b.fen() for b in boards]

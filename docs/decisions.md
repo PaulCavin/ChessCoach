@@ -844,6 +844,85 @@ position fausse ; les coups joués sont parmi les suites 92 fois (93 avant).
 
 ---
 
+## D-027 — Séance du jour (2026-12-27, demande de l'utilisateur)
+
+**Demande.** Environ 15 minutes composées selon les points faibles du joueur, avec ses erreurs qui reviennent au bon
+moment jusqu'à ce qu'elles soient acquises.
+
+**Choix.**
+- **Un seul bouton sur l'accueil, un seul écran** (`app/js/daily.js`, `views/daily.js`). Dans l'ordre : jusqu'à 4 erreurs
+  de parties, jusqu'à 2 problèmes ratés, une leçon (une deuxième si elle est due et qu'il reste du temps), puis des
+  problèmes neufs jusqu'à 15 minutes. Les durées par étape sont des estimations, pas des mesures.
+- **Points faibles** (`weaknesses` dans `training.js`, seul classement de l'appli) : les erreurs des bilans, par type de la
+  taxonomie, chacune comptant moitié moins après 45 jours. Les erreurs acquises ne comptent plus. Aucun type ajouté.
+- Le point faible choisit les erreurs neuves, la leçon neuve (à une étape au plus de celle du joueur) et un problème neuf
+  sur deux, si des problèmes de ce thème existent à sa portée. Une leçon commencée ou due passe avant.
+- **Suivi position par position.** D-013 planifie des types d'erreur, pour ne pas entraîner la mémoire d'une position.
+  La séance suit en plus chaque position, avec le même calcul FSRS sur les réponses déjà enregistrées : c'est ce que
+  demande « jusqu'à ce qu'elles soient acquises ». « Rejouer mes erreurs » garde la règle de D-013.
+- **Acquise** : 3 réussites de suite, à des jours différents. Une réponse moyenne ne compte ni pour ni contre ; un échec
+  remet à zéro. Même règle pour les problèmes ratés.
+- **Encore une fois** : une position ratée est reposée en fin de séance (4 au plus), sans être enregistrée ni comptée,
+  car la solution vient d'être montrée.
+- **Reprise** (D-025) : la séance est notée à chaque étape, et la leçon utilise le même marque-page que son propre écran.
+  Le lendemain, une nouvelle séance est composée ; ce qui n'a pas été vu y revient.
+- Stockage dans `kv`, sous `daily`. Ni la base, ni la taxonomie, ni les formats existants ne changent.
+
+**Limite.** Sans partie analysée, la séance se règle seulement sur le niveau.
+
+---
+
+## D-028 — Bilan de progression dans l'appli (2026-12-27, demande de l'utilisateur)
+
+**Demande.** Voir son Elo estimé dans le temps, et ses erreurs par thème et par phase de jeu.
+
+**Choix.**
+- `app/js/progress.js` compte, `app/js/views/progress.js` affiche. Tout est recalculé depuis les parties et les bilans déjà
+  enregistrés : rien de nouveau n'est stocké, et l'historique existant apparaît dès la première ouverture.
+- **Elo** : l'estimation de D-019 refaite après chaque partie, avec sa fourchette à 90 %. L'axe compte les parties, pas les
+  jours : plusieurs parties le même soir se superposeraient.
+- **Par type** : moments critiques par partie, taxonomie D-001. Les 20 dernières parties analysées au plus (fenêtre de
+  D-013), comparées au même nombre juste avant, à partir de 10 parties. « En baisse » ou « en hausse » n'est écrit que si
+  l'écart dépasse le hasard (90 %, comptes de Poisson) ; sinon « pas de changement net ».
+- **Par phase** : erreurs pour 100 coups joués dans la phase, car une finale est plus rare qu'une ouverture. Phases selon
+  les seuils de D-006 : finale à 13 points de pièces ou moins par camp, sinon ouverture jusqu'au 10e coup, sinon milieu.
+  En dessous de 20 coups dans une phase, aucun taux.
+- Les parties contre le coach et les parties importées comptent ensemble ; les positions d'entraînement, non.
+- C'est un historique. Le classement de ce qu'il faut travailler maintenant reste dans `training.js` (D-027).
+
+**Limite.** Un bilan garde les 4 erreurs les plus graves d'une partie : au-delà, les comptes par type et par phase sont
+sous-estimés. Le nombre de gaffes par partie, lui, est complet.
+
+---
+
+## D-029 — Finales à jouer contre Stockfish (2026-12-27, demande de l'utilisateur)
+
+**Demande.** Gagner ou tenir des positions clés contre l'ordinateur : mats de base, pions, tours.
+
+**Choix.**
+- 23 finales (`learn/endgames.py`), de « Mater avec deux tours » au mat fou et cavalier. Chacune a une méthode en trois
+  points et deux à quatre positions. L'essai suivant change de position, puis passe au miroir gauche-droite : on apprend
+  l'idée, pas une suite de coups.
+- **La faute est annoncée tout de suite.** Après chaque coup, Stockfish dit si le gain ou la nulle tient encore
+  (`app/js/endgames.js`). Sinon, le joueur reprend son coup, voit le bon ou s'arrête. Deux recherches, la seconde plus
+  longue, doivent être d'accord avant d'annoncer une faute. Un pat ou une triple répétition se reprend de la même façon.
+- **L'adversaire tend des pièges quand il faut tenir.** Dans une position nulle, tous les coups se valent pour Stockfish, et
+  il répétait la position : la nulle tombait toute seule. Il évite maintenant les positions déjà vues et choisit, parmi cinq
+  coups équivalents, celui où le plus de réponses perdent.
+- **Fin anticipée** : une finale de pions ou de tours s'arrête dès qu'il ne reste qu'un mat de base, qui a sa propre finale.
+- Acquise si elle est réussie sans reprise, révisions selon la règle de D-018. Avec reprise, elle compte pour moitié.
+- Tout se déduit des parties enregistrées dans `games` : aucun nouveau magasin. Les huit positions déjà proposées dans les
+  leçons suivent ces règles, et comptent dans les deux endroits. Appli autonome seulement, hors Elo.
+
+**Mesure.** Le moteur de l'appli a jugé 1 473 positions tirées de parties simulées, avec des fautes au hasard. Sur les 970
+de quatre pièces au plus, comparées aux tables de finales Syzygy (vérité exacte), et sur les 503 autres, comparées à
+Stockfish 17.1 plus profond : aucun désaccord. Contrôle du contenu : `python -m chesscoach.learn.endgames`.
+
+**Limite.** Les temps de réponse n'ont été mesurés que sur un ordinateur : environ 0,4 seconde par réponse quand il faut
+tenir, 20 millisecondes pour juger un coup. Les recherches sont plafonnées, mais un téléphone sera plus lent.
+
+---
+
 ## D-030 — Cours d'après le Bréviaire de Tartakover (2026-12-27, demande de l'utilisateur)
 
 **Demande.** Ajouter le contenu du *Bréviaire des échecs* (Stock, 1934) dans l'appli.

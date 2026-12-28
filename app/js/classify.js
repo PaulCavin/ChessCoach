@@ -30,6 +30,16 @@ function material(board, color) {
   return sum;
 }
 
+const plyOf = (board) => 2 * (board.moveNumber() - 1) + (board.turn() === "w" ? 0 : 1);
+const isEndgame = (board) => Math.max(material(board, "w"), material(board, "b")) <= ENDGAME_MAX_MATERIAL;
+
+/** Phase de jeu, avec les seuils des règles « principe d'ouverture » et « technique de finale ». */
+export function phaseOf(fen) {
+  const board = load(fen);
+  if (isEndgame(board)) return "endgame";
+  return plyOf(board) < OPENING_MAX_PLY ? "opening" : "middlegame";
+}
+
 /** La même prise existait-elle déjà avant le coup, si l'adversaire avait eu le trait ? */
 function availableBefore(ctx, reply) {
   if (!ctx.before.get(reply.to)) return false;
@@ -90,7 +100,7 @@ const RULES = [
       return Math.abs(file(played.from) - file(king)) <= 1 && [0, 7].includes(rank(king));
     },
   ],
-  ["endgame_technique", ({ before }) => Math.max(material(before, "w"), material(before, "b")) <= ENDGAME_MAX_MATERIAL],
+  ["endgame_technique", ({ before }) => isEndgame(before)],
   [
     "opening_principle",
     ({ ply, played, best }) => ply < OPENING_MAX_PLY && !!best && developing(best) && !developing(played),
@@ -117,7 +127,7 @@ export function classify(fen, uci, evalBefore, evalAfter) {
     after,
     played,
     us: before.turn(),
-    ply: 2 * (before.moveNumber() - 1) + (before.turn() === "w" ? 0 : 1),
+    ply: plyOf(before),
     best: evalBefore.best && find(before, evalBefore.best),
     reply: evalAfter.best && find(after, evalAfter.best),
     evalBefore,

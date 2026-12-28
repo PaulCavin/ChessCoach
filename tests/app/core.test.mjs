@@ -6,15 +6,18 @@ import test from "node:test";
 import { criticalMoments, moveLosses } from "../../app/js/analysis.js";
 import { choose, chooseStyle, closest, positionKey, softChoice } from "../../app/js/bots.js";
 import { fromApi, fromPgn, parsePgn, recentGames, splitPgn } from "../../app/js/chesscom.js";
-import { classify } from "../../app/js/classify.js";
+import { classify, phaseOf } from "../../app/js/classify.js";
+import { advance, begin, compose, doneToday, running, TARGET, units } from "../../app/js/daily.js";
+import { asSparring, endgameReply, endgameStates, findSlip, missedWin, nextEndgame, nextFen, record, retake, settled } from "../../app/js/endgames.js";
 import { parseInfo } from "../../app/js/engine.js";
 import { review } from "../../app/js/fsrs.js";
 import { drill, explainMove, nameChoices, toItem } from "../../app/js/notation.js";
 import { courseStates, lessonForTag, lessonStates, nextInCourse, nextLesson, openingStates, strategyKey } from "../../app/js/path.js";
-import { estimate } from "../../app/js/rating.js";
+import { estimate, history } from "../../app/js/rating.js";
+import { analysedGames, periods, phaseErrors, tagCounts, trend } from "../../app/js/progress.js";
 import { signature, started, whereabouts } from "../../app/js/resume.js";
 import { analyse, boardOf, legalCodes, newGame, opponentName, push, reply, unfinished } from "../../app/js/session.js";
-import { dueTags, mistakesOf, nextPuzzle, tagStates } from "../../app/js/training.js";
+import { dueTags, followMistakes, mistakesOf, nextPuzzle, tagStates, weaknesses } from "../../app/js/training.js";
 import { Chess } from "../../app/vendor/chess.js";
 
 const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
@@ -30,6 +33,43 @@ test("Elo : mêmes estimations que rating.py", () => {
   for (const { start, games, elo, low, high } of vectors.rating) {
     assert.deepEqual(estimate(games, start), { elo, low, high, games: games.length });
   }
+});
+
+test("bilan de progression : la courbe d'Elo passe par les mêmes chiffres que l'estimation", () => {
+  for (const { start, games } of vectors.rating) {
+    const curve = history(games, start);
+    assert.equal(curve.length, games.length + 1);
+    curve.forEach((point, i) => assert.deepEqual(point, estimate(games.slice(0, i), start)));
+  }
+});
+
+test("bilan de progression : phases de jeu", () => {
+  assert.equal(phaseOf(new Chess().fen()), "opening");
+  assert.equal(phaseOf("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 10"), "opening");
+  assert.equal(phaseOf("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 11"), "middlegame");
+  assert.equal(phaseOf("4k3/8/8/8/8/8/4P3/R3K3 w - - 0 5"), "endgame");
+});
+
+test("bilan de progression : deux périodes, et un écart annoncé seulement s'il dépasse le hasard", () => {
+  const moment = (tag, fen = new Chess().fen()) => ({ tag, fen });
+  const game = (ts, tags, more = {}) => ({ kind: "assess", finished: ts, color: "white", startFen: new Chess().fen(),
+    moves: ["e2e4", "e7e5", "g1f3"], report: { moments: tags.map((t) => moment(t)), blunders: tags.length }, ...more });
+  const games = Array.from({ length: 12 }, (_, i) => game(i, i < 6 ? ["hanging_piece", "hanging_piece"] : i === 6 ? ["missed_mate"] : []));
+  const list = analysedGames([...games, game(99, ["king_safety"], { kind: "sparring" }), game(98, [], { report: null })],
+    [{ played: -1, report: null }]);
+  assert.equal(list.length, 12);
+  const both = periods(list);
+  assert.deepEqual([both.recent.length, both.before.length], [6, 6]);
+  assert.deepEqual(tagCounts(both).map((t) => [t.tag, t.count, t.before, t.trend]), [
+    ["missed_mate", 1, 0, "same"],
+    ["hanging_piece", 0, 2, "down"],
+  ]);
+  assert.deepEqual(periods(list.slice(0, 9)).before, []);
+  assert.equal(trend(3, 5, 0, 0), null);
+  assert.equal(trend(20, 10, 5, 10), "up");
+  const [opening, middlegame] = phaseErrors(list);
+  assert.deepEqual([opening.moves, opening.count, opening.rate], [24, 13, 1300 / 24]);
+  assert.deepEqual([middlegame.moves, middlegame.rate], [0, null]);
 });
 
 test("révisions : mêmes cartes que fsrs.py", () => {
@@ -375,4 +415,205 @@ test("Reprise : la partie d'entraînement non terminée", () => {
   assert.equal(unfinished([played, newGame({ sparring: drill })], { sparring: drill.id }), played, "une partie sans coup ne compte pas");
   assert.equal(unfinished([{ ...played, result: "loss" }], { sparring: drill.id }), null);
   assert.equal(unfinished([played], { sparring: other.id }), null);
+});
+
+// --- finales à jouer (D-029) ---
+
+const { endgames } = json("../../app/generated/endgames.json");
+const finale = (id) => endgames.find((e) => e.id === id);
+/** Moteur de test : `evals` associe le début d'un FEN à une éval du point de vue des blancs. */
+const oracle = (evals, rest = 0) => ({
+  asked: [],
+  async evaluate(fen, depth) {
+    this.asked.push([fen, depth]);
+    const key = Object.keys(evals).find((k) => fen.startsWith(k));
+    return { cp: key ? evals[key] : rest, mate: null, best: "e5e6", winner: null };
+  },
+});
+const played = (e, moves, more = {}) => ({ ...newGame({ sparring: asSparring(e, []) }), moves, ...more });
+
+test("finales : chaque essai change de position, puis passe au miroir", () => {
+  const e = finale("pion-gagner");
+  const games = [];
+  const fens = e.fens.flatMap(() => [0, 1]).map(() => {
+    const fen = nextFen(e, games);
+    games.push({ sparring: e.id, moves: ["e5e6"] });
+    assert.ok(new Chess(fen).moves().length);
+    return fen.split(" ")[0];
+  });
+  assert.equal(new Set(fens).size, 2 * e.fens.length);
+  assert.equal(fens[0], "4k3/8/8/4K3/4P3/8/8/8");
+  assert.equal(fens[e.fens.length], "3k4/8/8/3K4/3P4/8/8/8");
+  assert.equal(nextFen(e, [{ sparring: e.id, moves: [] }]).split(" ")[0], fens[0]); // partie ouverte sans jouer
+});
+
+test("finales : une faute est confirmée, située et peut être reprise", async () => {
+  const e = finale("pion-gagner");
+  const game = played(e, ["e5d5", "e8d7"]); // les deux premières positions sont encore gagnées
+  const kept = { ...game, moves: ["e5e6"] };
+  assert.equal(await findSlip(oracle({}, 600), kept, "win"), null);
+  const lost = { ...game, moves: [...game.moves, "e4e5"] };
+  const last = await findSlip(oracle({ "8/3k4/8/3KP3": 0 }, 600), lost, "win");
+  assert.deepEqual(last, { ply: 2, best: "e5e6" });
+  // Déjà nulle avant le dernier coup : la faute est plus ancienne.
+  const older = await findSlip(oracle({ "4k3/8/8/4K3": 600 }, 0), lost, "win");
+  assert.equal(older.ply, 0);
+  const again = retake({ ...lost, slip: last });
+  assert.deepEqual([again.moves, again.slip, again.retakes], [["e5d5", "e8d7"], null, 1]);
+  // Un premier regard inquiet, démenti par le second : rien n'est annoncé.
+  let looks = 0;
+  const wavering = { evaluate: async () => ({ cp: looks++ ? 600 : 0, mate: null, best: "e5e6", winner: null }) };
+  assert.equal(await findSlip(wavering, kept, "win"), null);
+  assert.equal(looks, 2);
+});
+
+test("finales : un pat se reprend, une nulle voulue non", async () => {
+  const e = finale("mat-dame");
+  const sparring = { ...asSparring(e, []), fen: "7k/8/5K2/8/8/8/6Q1/8 w - - 0 1" };
+  const game = push(newGame({ sparring }), "g2g6", sparring);
+  assert.equal(game.reason, "objectif manqué : pat");
+  const open = await missedWin(oracle({}), game);
+  assert.deepEqual([open.result, open.finished, open.slip.ply, open.slip.why], [null, null, 0, "pat"]);
+  const held = { ...game, reason: "objectif atteint : pat" };
+  assert.equal(await missedWin(oracle({}), held), held);
+});
+
+test("finales : la partie s'arrête une fois le pion promu", async () => {
+  const e = finale("pion-gagner");
+  const start = "8/P7/8/8/8/1K6/8/6k1 w - - 0 1";
+  const game = { ...played(e, []), startFen: start };
+  assert.equal(await settled(oracle({}, 900), { ...game, moves: [] }, e), null);
+  assert.match(await settled(oracle({}, 900), { ...game, moves: ["a7a8q", "g1f2"] }, e), /grosse pièce/);
+  assert.equal(await settled(oracle({}, 0), { ...game, moves: ["a7a8q", "g1f2"] }, e), null);
+  assert.equal(await settled(oracle({}, 900), { ...game, moves: ["a7a8q", "g1f2"] }, finale("mat-dame")), null);
+});
+
+test("finales : l'adversaire évite de répéter et tend un piège", async () => {
+  const e = finale("pion-annuler");
+  const game = played(e, ["e7d7"]);
+  const from = boardOf(game).fen();
+  const engine = {
+    async scores(fen) {
+      if (fen === from) return ["d5c5", "d5e4", "e5e6"].map((move) => ({ move, cp: 0 }));
+      const trap = fen.includes(" b ") && fen.startsWith("8/3k4/4P3"); // deux réponses sur trois perdent
+      return [0, trap ? -900 : 0, trap ? -900 : 0].map((cp) => ({ move: "x", cp }));
+    },
+  };
+  assert.equal(await endgameReply(engine, game, "draw"), "e5e6");
+  assert.equal(await endgameReply({ scores: async () => [{ move: "e5e6", cp: 900 }, { move: "d5e4", cp: 0 }] }, game, "draw"), "e5e6");
+});
+
+test("finales : acquise du premier coup, à moitié après une reprise", () => {
+  const done = (id, more) => ({ sparring: id, moves: ["a", "b", "c"], result: "win", reason: "objectif atteint : pat", finished: DAY, ...more });
+  const games = [
+    done("mat-dame"),
+    done("mat-tour", { retakes: 1 }),
+    done("lucena", { result: "draw", reason: "objectif manqué : pat" }),
+    done("philidor", { moves: [] }),
+    { kind: "assess", result: "win", moves: ["a"], sparring: null, finished: 1 },
+  ];
+  const states = endgameStates(endgames, content.mastery, games);
+  assert.deepEqual(["mat-dame", "mat-tour", "lucena", "philidor"].map((id) => states.get(id).score), [1, 0.5, 0, null]);
+  assert.ok(states.get("mat-dame").mastered && !states.get("mat-tour").mastered);
+  assert.ok(states.get("mat-tour").card.due < states.get("mat-dame").card.due);
+  assert.equal(record("mat-dame", games), 2);
+  assert.equal(record("mat-tour", games), null);
+  assert.equal(nextEndgame(endgameStates(endgames, content.mastery, []), 600, DAY).lesson.id, "mat-deux-tours");
+  // Tout ce qui est du niveau est acquis : on passe à la suite.
+  const easy = endgames.filter((x) => x.low <= 700).map((x) => done(x.id));
+  assert.ok(nextEndgame(endgameStates(endgames, content.mastery, easy), 600, DAY).lesson.low > 700);
+});
+
+// --- séance du jour (D-027) ---
+
+const puzzles = json("../../app/data/puzzles.json");
+const NOW = new Date(2026, 5, 15, 12).getTime();
+const wrong = (id, tag, age, fen = id) => ({ id, tag, fen, ts: NOW - age * DAY });
+const daily = (more = {}) =>
+  compose({ content, openings, notation, strategy, puzzles, runs: [], mistakes: [], reviews: [], tactics: [], waiting: [], elo: 900, now: NOW, random: () => 0.5, ...more });
+const answer = (mistake, grade, age, tag = "hanging_piece") => ({ mistake, tag, grade, ts: NOW - age * DAY });
+
+test("erreur acquise : trois réussites de suite, à des jours différents", () => {
+  const state = (...reviews) => followMistakes([wrong("a", "hanging_piece", 60)], reviews)[0];
+  assert.equal(state().card, null);
+  assert.equal(state(answer("a", 3, 20), answer("a", 3, 20), answer("a", 3, 20)).streak, 1, "le même jour ne compte qu'une fois");
+  assert.equal(state(answer("a", 3, 30), answer("a", 3, 20), answer("a", 3, 10)).acquired, true);
+  assert.equal(state(answer("a", 3, 30), answer("a", 1, 20), answer("a", 3, 10)).streak, 1);
+  assert.equal(state(answer("a", 3, 30), answer("a", 3, 20), answer("a", 3, 10), answer("a", 1, 5)).acquired, false);
+});
+
+test("points faibles : les erreurs récentes pèsent plus, les acquises plus du tout", () => {
+  const mistakes = [wrong("a", "hanging_piece", 200), wrong("b", "hanging_piece", 200), wrong("c", "missed_mate", 1), wrong("d", "king_safety", 0)];
+  const reviews = [30, 20, 10].map((age) => answer("d", 3, age, "king_safety"));
+  assert.deepEqual(weaknesses(followMistakes(mistakes, reviews), NOW), [
+    { tag: "missed_mate", count: 1 },
+    { tag: "hanging_piece", count: 2 },
+  ]);
+});
+
+test("séance sans historique : une leçon du niveau et de la tactique, un quart d'heure environ", () => {
+  for (const elo of [450, 900, 1300, 1900]) {
+    const { steps, seconds, weak } = daily({ elo });
+    assert.deepEqual(weak, []);
+    assert.equal(steps.filter((s) => s.kind === "lesson").length, 1);
+    assert.ok(steps.filter((s) => s.kind === "puzzle").length >= 2);
+    assert.ok(Math.abs(seconds - TARGET) <= 120, `${elo} : ${seconds} s`);
+    assert.equal(new Set(steps.map((s) => s.id || s.key)).size, steps.length, "pas de doublon");
+  }
+});
+
+test("séance : révisions dues d'abord, puis le point faible en leçon et en tactique", () => {
+  const mistakes = [
+    wrong("due", "hanging_piece", 40), wrong("plus-tard", "hanging_piece", 40), wrong("acquise", "hanging_piece", 40),
+    ...[1, 2, 3, 4].map((n) => wrong(`mat${n}`, "missed_mate", n)), wrong("copie", "missed_mate", 9, "mat1"), wrong("roi", "king_safety", 3),
+  ];
+  const reviews = [
+    answer("due", 1, 5), answer("plus-tard", 3, 0),
+    ...[39, 30, 20].map((age) => answer("acquise", 3, age)),
+  ];
+  const missed = puzzles.find((p) => p.level === 1);
+  const { steps, seconds, theme } = daily({ mistakes, reviews, tactics: [{ puzzle: missed.id, ok: false, ts: NOW - 5 * DAY }] });
+  assert.deepEqual(steps.filter((s) => s.kind === "mistake").map((s) => s.id), ["due", "mat1", "mat2", "roi"]);
+  assert.deepEqual(steps[4], { kind: "puzzle", id: missed.id, fresh: false });
+  const lesson = content.lessons.find((x) => x.id === steps[5].key);
+  assert.ok(lesson.tags.includes("missed_mate"));
+  assert.equal(theme, "mate");
+  const fresh = steps.slice(6).map((s) => puzzles.find((p) => p.id === s.id));
+  assert.ok(fresh.filter((p) => p.theme.startsWith("mate")).length >= fresh.length / 2);
+  assert.ok(seconds <= TARGET + 120);
+});
+
+test("séance chargée : elle reste courte, une leçon commencée ou due passe avant une nouvelle", () => {
+  const mistakes = Array.from({ length: 80 }, (_, i) => wrong(`m${i}`, "calculation_error", i));
+  const tactics = puzzles.slice(0, 40).map((p) => ({ puzzle: p.id, ok: false, ts: NOW - 9 * DAY }));
+  const runs = content.lessons.map((x, i) => ({ lesson: x.id, correct: 1, total: 4, ts: NOW - (40 - i) * DAY }));
+  const full = daily({ mistakes, tactics, runs });
+  assert.ok(full.seconds <= TARGET + 150, String(full.seconds));
+  assert.equal(full.steps.find((s) => s.kind === "lesson").key, content.lessons[0].id);
+  const begun = daily({ runs, waiting: [{ key: "no:drill/play" }, { key: "st:menace" }] });
+  assert.deepEqual(begun.steps.find((s) => s.kind === "lesson"), { kind: "lesson", key: "st:menace", why: "commencée" });
+  const all = units(content, openings, notation, strategy);
+  for (const u of all.values()) assert.ok(u.title && u.path && u.raw.length && u.idea.length, u.key);
+});
+
+test("tout est appris : la séance reste possible", () => {
+  const runs = [...units(content, openings, notation, strategy).keys()].map((lesson) => ({ lesson, correct: 1, total: 1, ts: NOW }));
+  const tactics = puzzles.map((p) => ({ puzzle: p.id, ok: true, ts: NOW }));
+  const { steps, seconds } = daily({ runs, tactics });
+  assert.ok(steps.every((s) => s.kind === "puzzle"));
+  assert.ok(Math.abs(seconds - TARGET) <= 120);
+});
+
+test("déroulé : une position ratée revient une fois à la fin, sans compter dans le score", () => {
+  let s = begin([{ kind: "puzzle", id: "a" }, { kind: "puzzle", id: "b" }], NOW);
+  s = advance(s, { total: 1, failed: true, spent: 10 }, NOW + 1);
+  s = advance(s, { good: 1, total: 1, spent: 10 }, NOW + 2);
+  assert.equal(s.finished, null);
+  assert.deepEqual(s.steps[2], { kind: "puzzle", id: "a", retry: true });
+  assert.ok(running(s, NOW + 3));
+  assert.equal(running(s, NOW + DAY), null, "le lendemain, une nouvelle séance");
+  s = advance(s, { total: 1, failed: true, spent: 5 }, NOW + 4);
+  assert.deepEqual([s.good, s.total, s.spent, s.steps.length], [1, 2, 25, 3]);
+  assert.ok(doneToday(s, NOW + 5));
+  assert.equal(doneToday(s, NOW + DAY), false);
 });

@@ -434,6 +434,64 @@ async function main() {
   await shot("6-position-a-jouer");
   step("position à jouer");
 
+  // --- finales à jouer ---
+  const { endgames } = await page.evaluate(async () => (await import("./js/app.js")).asset("generated/endgames.json"));
+  const ready = () =>
+    page.waitForFunction(() => /À toi de jouer|laisse échapper|Objectif/.test(document.querySelector("#panel")?.textContent));
+  /** Joue les coups de Stockfish jusqu'à la fin de la finale. */
+  const finishEndgame = async () => {
+    for (let guard = 0; guard < 60; guard++) {
+      await ready();
+      const game = (await rows("games")).at(-1);
+      if (game.result) return game;
+      assert.equal(game.slip ?? null, null, `${game.sparring} : fausse alerte après ${game.moves}`);
+      const uci = await page.evaluate(async (g) => {
+        const { boardOf } = await import("./js/session.js");
+        return (await import("./js/app.js")).engine.play(boardOf(g).fen(), { depth: 18, movetime: 800 });
+      }, game);
+      await tap(uci);
+      await page.waitForFunction(async (n) => (await (await import("./js/db.js")).all("games")).at(-1).moves.length > n, game.moves.length);
+    }
+    throw new Error("la finale ne se termine pas");
+  };
+  await go("#/train", "Exercices");
+  await page.getByRole("link", { name: "Toutes les finales" }).tap();
+  await page.getByRole("heading", { name: "Finales à jouer", level: 1 }).waitFor();
+  assert.equal(await page.locator(".list a").count(), endgames.length);
+  await shot("34-finales");
+  await page.getByRole("link", { name: /La percée/ }).tap();
+  await page.getByRole("heading", { name: "La percée", level: 1 }).waitFor();
+  await shot("35-methode");
+  await page.locator("#start").tap();
+  await page.getByText("À toi de jouer").waitFor();
+  await tap("g1f1"); // le roi flâne : le gain s'envole
+  await page.getByText("Rf1 laisse échapper le gain").waitFor();
+  await shot("36-gain-manque");
+  await page.reload(); // l'appli est fermée à ce moment-là
+  await page.locator("#answer").tap();
+  await page.getByText("Il fallait jouer b6.").waitFor();
+  assert.equal(await page.locator("#bsq line").count(), 2);
+  await shot("37-bon-coup");
+  await page.locator("#retake").tap();
+  await tap("b5b6");
+  let final = await finishEndgame();
+  assert.deepEqual([final.result, final.retakes], ["win", 1]);
+  await page.getByText("après avoir repris 1 coup").waitFor();
+  await page.locator("#again").tap();
+  await page.getByText("À toi de jouer").waitFor();
+  assert.notEqual((await rows("games")).at(-1).startFen, final.startFen);
+  final = await finishEndgame();
+  await page.getByText("sans rien laisser échapper").waitFor();
+  await shot("38-finale-reussie");
+  const square = endgames.find((e) => e.id === "carre-du-pion");
+  await go(`#/endgames/${square.id}`, square.title);
+  await page.locator("#start").tap();
+  assert.equal((await finishEndgame()).reason, "objectif atteint : matériel insuffisant");
+  await go("#/endgames", "Finales à jouer");
+  assert.equal(await page.locator(".st.done").count(), 2);
+  await shot("39-finales-apres");
+  step("finales : faute reprise, gain, nulle");
+
   await go("#/train/mistakes", "Rejouer mes erreurs");
   let mistakes = await rows("mistakes");
   assert.ok(mistakes.length > 0);
@@ -460,6 +518,68 @@ async function main() {
   assert.deepEqual((await rows("tactics")).map((t) => t.ok), [false]);
   assert.ok(puzzles.some((p) => p.theme === "free"));
   step("tactique");
+
+  // --- séance du jour : programme, coupure en pleine séance, position reposée à la fin, résumé ---
+  await go("#/", "Mon parcours");
+  await shot("36-accueil-seance");
+  await page.getByRole("link", { name: "Commencer ma séance" }).tap();
+  await page.getByText(/Environ \d+ minutes/).waitFor();
+  await page.getByText("Ton point faible en ce moment").waitFor();
+  await shot("37-programme");
+  const counts = async () => Promise.all(["reviews", "tactics", "runs"].map(async (s) => (await rows(s)).length));
+  const start = await counts();
+  await page.locator("#start").tap();
+  const session = () => page.evaluate(async () => (await import("./js/db.js")).setting("daily"));
+  const planned = (await (await page.waitForFunction(async () => (await import("./js/db.js")).setting("daily"))).jsonValue()).steps;
+  assert.equal(planned[0].kind, "mistake");
+  let reopened = false;
+  let failed = 0;
+  for (let k = 0; ; k++) {
+    const state = await session();
+    if (state.finished) break;
+    assert.equal(state.k, k);
+    const at = state.steps[k];
+    await page.getByText(`Étape ${k + 1} sur ${state.steps.length}`).waitFor();
+    if (at.kind === "lesson") {
+      await shot("38-seance-lecon");
+      await page.locator("#start, #resume").first().tap();
+      if (!reopened) {
+        // Android ferme l'appli au milieu de la leçon : même étape, même exercice.
+        reopened = true;
+        while (!(await page.locator("#next").count())) await page.locator("#show, #go").first().tap({ timeout: 500 }).catch(() => {});
+        await page.waitForTimeout(150);
+        await page.evaluate(() => (location.hash = "#/"));
+        await page.reload();
+        await page.getByRole("link", { name: "Continuer ma séance" }).tap();
+        await page.getByText(`Étape ${k + 1} sur ${state.steps.length}`).waitFor();
+        await page.locator("#resume").tap();
+      }
+      for (const limit = Date.now() + 60000; !(await page.getByText("Prochaine révision").count()); ) {
+        assert.ok(Date.now() < limit, "la leçon de la séance doit se terminer");
+        await page.locator("#show, #go, #count ~ .panel #next").first().tap({ timeout: 500 }).catch(() => {});
+      }
+    } else {
+      await page.locator("#show").waitFor();
+      if (k === 0) await shot("39-seance-erreur");
+      const item = at.kind === "mistake" ? (await rows("mistakes")).find((x) => x.id === at.id) : puzzles.find((x) => x.id === at.id);
+      if (failed < 2 && !at.retry) {
+        failed++;
+        await page.locator("#show").tap();
+      } else await tap(item.best);
+    }
+    await page.locator("#next").tap(); // sans attendre : l'étape ne doit pas être reposée
+    await page.waitForFunction(async (n) => (await (await import("./js/db.js")).setting("daily")).k > n, k);
+  }
+  await page.getByText("Séance terminée").waitFor();
+  await shot("40-resume");
+  const played = await session();
+  assert.equal(played.steps.filter((s) => s.retry).length, 2);
+  const kinds = (kind) => planned.filter((s) => s.kind === kind).length;
+  const end = await counts();
+  assert.deepEqual(end.map((n, i) => n - start[i]), [kinds("mistake"), kinds("puzzle"), kinds("lesson")], "les positions reposées ne sont pas enregistrées");
+  await go("#/", "Mon parcours");
+  await page.getByRole("link", { name: "Voir le résumé" }).waitFor();
+  step(`séance du jour (${planned.length} étapes)`);
 
   // --- import ---
   await go("#/games", "Mes parties");
@@ -496,6 +616,21 @@ async function main() {
   await page.getByText("1 partie ajoutée.").waitFor();
   assert.equal(await page.locator("main img").count(), 0, "un pseudo ne doit pas injecter de HTML");
   step("import Chess.com simulé");
+
+  // --- bilan de progression ---
+  await go("#/", "Mon parcours");
+  await page.getByRole("link", { name: "Mon bilan de progression" }).tap();
+  await page.getByRole("heading", { name: "Mon bilan de progression", level: 1 }).waitFor();
+  const elo = await page.evaluate(async () => (await (await import("./js/app.js")).currentEstimate()).elo);
+  assert.equal(await page.locator("#elo-value").innerText(), String(elo), "la courbe finit sur l'Elo de l'accueil");
+  await page.locator("#elo").focus();
+  await page.keyboard.press("Home");
+  await page.getByText("Niveau déclaré au départ").waitFor();
+  await page.getByText("Erreurs par phase de jeu").waitFor();
+  await shot("36-progression");
+  await page.locator(".bars a").first().tap();
+  await page.getByRole("heading", { name: "Rejouer mes erreurs", level: 1 }).waitFor();
+  step("bilan de progression");
 
   await go("#/settings", "Réglages");
   await shot("11-reglages");

@@ -22,6 +22,7 @@ import chess
 from chesscoach.engine.analysis import PositionEval, critical_moments, move_losses
 from chesscoach.learn import notation, strategy, tartakover
 from chesscoach.learn.curriculum import LESSONS, SPARRINGS, STAGES
+from chesscoach.learn.endgames import ENDGAMES, FAMILIES
 from chesscoach.learn.model import Exercise
 from chesscoach.learn.openings import ALL, Line, Opening
 from chesscoach.learn.openings_facts import FACTS, LEVEL, position
@@ -378,6 +379,27 @@ def strategy_course(course: strategy.Course = strategy.COURSE) -> list[dict]:
     ]
 
 
+def endgames() -> dict:
+    return {
+        "families": [{"id": id_, "title": title} for id_, title in FAMILIES.items()],
+        "endgames": [
+            {
+                "id": e.id,
+                "family": e.family,
+                "title": e.title,
+                "low": e.low,
+                "goal": e.goal,
+                "until": e.until,
+                "hold": e.hold,
+                "brief": e.brief,
+                "method": list(e.method),
+                "fens": list(e.fens),
+            }
+            for e in ENDGAMES
+        ],
+    }
+
+
 def board_module() -> str:
     """L'échiquier de la version Termux, tel quel, en module JavaScript."""
     input_js = "\n".join(line for line in INPUT_JS.splitlines() if not line.startswith("const post="))
@@ -515,6 +537,7 @@ def outputs() -> dict[Path, str]:
         ROOT / "app" / "generated" / "openings.json": dump(openings()),
         ROOT / "app" / "generated" / "strategy.json": dump(strategy_course()),
         ROOT / "app" / "generated" / "tartakover.json": dump(strategy_course(tartakover.COURSE)),
+        ROOT / "app" / "generated" / "endgames.json": dump(endgames()),
         ROOT / "app" / "generated" / "notation.json": dump(notation_course()),
         ROOT / "app" / "generated" / "board.js": board_module(),
         ROOT / "tests" / "app" / "vectors.json": dump(vectors()),
