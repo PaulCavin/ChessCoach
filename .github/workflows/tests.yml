@@ -1,28 +1,37 @@
 # Installation neuve comme dans le README, puis tests et chaîne complète jusqu'aux bilans.
 name: tests
+# Le Mac Apple Silicon a son propre fichier, tests-mac-arm.yml : GitHub en manque trop souvent.
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_call:
+    inputs:
+      machines:
+        description: Liste JSON de machines, à la place de la liste habituelle
+        type: string
+        required: true
 permissions:
   contents: read
 jobs:
   installation:
+    name: installation (${{ matrix.machine.os }}, ${{ matrix.machine.python }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, macos-15-intel]
-        python: ["3.12"]
-        include:
-          - os: ubuntu-latest
-            python: "3.11"
-    runs-on: ${{ matrix.os }}
+        machine: >-
+          ${{ fromJSON(inputs.machines || '[
+          {"os": "ubuntu-latest", "python": "3.11"},
+          {"os": "ubuntu-latest", "python": "3.12"},
+          {"os": "macos-15-intel", "python": "3.12"}
+          ]') }}
+    runs-on: ${{ matrix.machine.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python }}
+          python-version: ${{ matrix.machine.python }}
       - run: |
           python -m venv .venv
           . .venv/bin/activate
