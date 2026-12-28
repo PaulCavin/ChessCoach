@@ -7,7 +7,7 @@ import { openingKey, openingStates } from "../path.js";
 import { bookmark, interrupted } from "../resume.js";
 import { newGame, unfinished } from "../session.js";
 import { $, BOARD, esc, evalText, on, plural, refresh, top } from "../ui.js";
-import { record, RUNNER, runItems } from "./lesson.js";
+import { PACE, record, RUNNER, runItems } from "./lesson.js";
 
 const points = ({ games, wins, draws }) => Math.round((100 * (wins + draws / 2)) / games);
 
@@ -123,7 +123,7 @@ function wire(o, data, { marks, game, alive }) {
           fen = applyMove(fen, code);
           paint(fen, code);
         },
-        900 * (i + 1),
+        PACE * (i + 0.5),
       ),
     );
   }

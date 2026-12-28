@@ -10,7 +10,17 @@ import { $, BOARD, day, esc, evalText, fr, on, plural, top } from "../ui.js";
 const GREEN = "#3ca63c";
 const BLUE = "#7fb3e5";
 
+/** Temps laissé pour voir un coup avant que le suivant ne parte tout seul, en ms. */
+export const PACE = 1500;
+const REPLY = 900; // quand la position est déjà connue : début, coup du joueur, commentaire lu
+
+const icon = (path) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+const PLAY = icon("M8 5l11 7-11 7z");
+const PAUSE = icon("M9 5v14M15 5v14");
+
 export const RUNNER = `<div class="muted" id="count"></div><div class="bar"><i id="bar"></i></div>${BOARD}
+<div class="walk" id="walk" hidden><button class="btn" id="prev" aria-label="Coup précédent">${icon("M15 5l-7 7 7 7")}</button>
+<b id="played"></b><button class="btn" id="auto"></button><button class="btn" id="forth" aria-label="Coup suivant">${icon("M9 5l7 7-7 7")}</button></div>
 <div class="card panel" id="panel" aria-live="polite"></div>`;
 
 /** Enregistre un passage et dit quand il reviendra. */
@@ -154,17 +164,21 @@ function compareTable(list) {
  * Déroule des exercices (`steps` avec une solution) ou des lignes à deviner (`guess`) dans le bloc RUNNER.
  * `save(état)` est appelé à chaque changement ; `resume` : un de ces états, pour repartir de là.
  * `show` : la ligne défile avec ses commentaires, sans question. `finish(correct, total)` est appelé à la fin.
+ * Une partie ou une ligne se parcourt avec les flèches : `front` garde l'étape en cours pendant qu'on revoit un coup.
  */
 export function runItems({ items, show = false, last = "Terminer", resume = null, save = () => {}, finish: finished, alive }) {
   const svg = $("svg.board");
   let k = 0;
   let step = 0;
   let missed = false;
-  let phase = "auto"; // ask : au joueur ; auto : l'adversaire répond ; note : commentaire ; done : corrigé
+  let phase = "auto"; // ask : au joueur ; auto : l'adversaire répond ; note : commentaire ; past : coup revu ; done : corrigé
   let message = "";
   let variant = null; // autre coup accepté, montré à la place de la solution
   let results = [];
   let token = 0;
+  let playing = true; // les coups s'enchaînent tout seuls
+  let front = null; // {step, phase, message} de l'étape en cours, quand on est revenu en arrière
+  let replay = false; // les coups revus s'enchaînent tout seuls
 
   const item = () => items[k];
   const isGame = () => item().guess;
@@ -201,7 +215,7 @@ export function runItems({ items, show = false, last = "Terminer", resume = null
   }
 
   function start(n) {
-    [k, step, missed, message, variant] = [n, 0, false, "", null];
+    [k, step, missed, message, variant, front] = [n, 0, false, "", null, null];
     input.clear();
     setFlip(item().flip);
     item().begin?.();
@@ -230,13 +244,93 @@ export function runItems({ items, show = false, last = "Terminer", resume = null
     }
     phase = "auto";
     paint();
-    setTimeout(() => {
-      if (mine !== token || !alive()) return;
-      const { note } = now();
-      step++;
-      if (note) comment(note);
-      else advance();
-    }, show ? 900 : isGame() ? 450 : 600);
+    const before = item().steps[step - 1];
+    const mover = !show && before?.user;
+    if (!playing && !mover) return; // en pause, seule la réponse à un coup du joueur part toute seule
+    const known = !before || mover || before.note;
+    setTimeout(() => mine === token && alive() && pass(), !isGame() ? 600 : known ? REPLY : PACE);
+  }
+
+  /** Joue le prochain coup de la ligne. */
+  function pass() {
+    token++;
+    const { note } = now();
+    step++;
+    if (note) comment(note);
+    else advance();
+  }
+
+  /** Après un commentaire. En pause, le coup suivant est joué tout de suite : c'est le joueur qui avance. */
+  function proceed() {
+    if (front) return look(step + 1);
+    message = "";
+    if (!playing && step < item().steps.length && (show || !now().user)) pass();
+    else advance();
+  }
+
+  // --- flèches ---
+
+  /** Montre la position après `n` coups, ou revient à l'étape en cours si `n` l'atteint. */
+  function look(n) {
+    const mine = ++token;
+    input.clear();
+    svg.parentNode.querySelector(".promo")?.remove(); // un choix de promotion ouvert n'a plus de sens
+    front ??= { step, phase, message };
+    if (n >= front.step) {
+      ({ step, phase, message } = front);
+      front = null;
+      if (replay) playing = true;
+      replay = false;
+      return phase === "auto" && playing ? advance() : paint();
+    }
+    step = n;
+    message = item().steps[n - 1]?.note || "";
+    phase = message ? "note" : "past";
+    paint();
+    if (replay && !message) setTimeout(() => mine === token && alive() && look(n + 1), PACE);
+  }
+
+  function back() {
+    if (!front && phase === "auto") playing = false;
+    replay = false;
+    look(step - 1);
+  }
+
+  function forth() {
+    if (front) {
+      replay = false;
+      return look(step + 1);
+    }
+    if (phase === "note") return proceed();
+    playing = false;
+    pass();
+  }
+
+  const running = () => (front ? replay && phase === "past" : phase === "auto" && playing);
+
+  function toggle() {
+    const go = !running();
+    if (front) {
+      replay = go;
+      return look(go ? step + 1 : step);
+    }
+    playing = go;
+    if (go) return pass();
+    token++;
+    paint();
+  }
+
+  function paintWalk() {
+    $("#walk").hidden = !isGame();
+    if (!isGame()) return;
+    const last = item().steps[step - 1];
+    const [, turn, , , , number] = last?.fen.split(" ") || [];
+    $("#played").textContent = last ? `${number}${turn === "w" ? "." : "…"} ${fr(last.san)}` : "Position de départ";
+    $("#prev").disabled = !step;
+    $("#forth").disabled = !front && (phase === "ask" || phase === "done");
+    $("#auto").disabled = !front && phase !== "auto";
+    $("#auto").innerHTML = running() ? PAUSE : PLAY;
+    $("#auto").setAttribute("aria-label", running() ? "Pause" : "Lecture");
   }
 
   function comment(text) {
@@ -294,7 +388,8 @@ export function runItems({ items, show = false, last = "Terminer", resume = null
 
   function paint() {
     draw();
-    save({ k, step, missed, message, variant, phase, results });
+    paintWalk();
+    save({ k, missed, variant, results, ...(front || { step, message, phase }) });
     const it = item();
     const done = phase === "done";
     $("#count").textContent = isGame() ? it.title || "" : `Exercice ${k + 1} sur ${items.length}`;
@@ -307,7 +402,11 @@ export function runItems({ items, show = false, last = "Terminer", resume = null
       html = `<div class="big">${esc(label ? `Joue ${label}` : it.prompt)}</div><p class="muted">${esc(it.sub ?? turn)}</p>
 ${message ? `<p class="no">${esc(message)}</p>` : ""}${choices ? `<div class="stack${choices.every((c) => c.length < 9) ? " two" : ""}">${choices.map((c, i) => `<button class="btn" data-choice="${i}">${esc(c)}</button>`).join("")}</div>` : ""}<div class="row"><button class="btn" id="show">${now().legal ? "Montrer le coup" : "Montrer la réponse"}</button></div>`;
     } else if (phase === "note") {
-      html = `<p>${esc(message)}</p>${table}<div class="row"><button class="btn main" id="go">Continuer</button></div>`;
+      html = `<p>${esc(message)}</p>${table}<div class="row"><button class="btn main" id="go">Continuer</button>${front ? '<button class="btn" id="live">Revenir au dernier coup</button>' : ""}</div>`;
+    } else if (phase === "past") {
+      html = '<p class="muted">Tu revois un coup déjà joué.</p><div class="row"><button class="btn" id="live">Revenir au dernier coup</button></div>';
+    } else if (phase === "auto" && !running()) {
+      html = '<p class="muted">En pause. Avance coup par coup avec la flèche, ou relance la lecture.</p>';
     } else if (done) {
       const good = results.at(-1);
       const verdict = `<div class="big ${good ? "ok" : "no"}">${good ? "Trouvé du premier coup" : "À retenir"}</div>`;
@@ -324,13 +423,17 @@ ${message ? `<p class="no">${esc(message)}</p>` : ""}${choices ? `<div class="st
     for (const b of document.querySelectorAll("[data-choice]")) {
       b.onclick = () => choose(now().choices[+b.dataset.choice], now().expected);
     }
-    on("go", () => {
-      message = "";
-      advance();
+    on("go", proceed);
+    on("live", () => {
+      replay = false;
+      look(front.step);
     });
     on("next", () => (k + 1 < items.length ? start(k + 1) : finished(results.filter(Boolean).length, results.length)));
   }
 
+  on("prev", back);
+  on("forth", forth);
+  on("auto", toggle);
   if (resume) restore(resume);
   else start(0);
 }

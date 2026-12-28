@@ -95,13 +95,79 @@ async function main() {
   await page.getByText("Prochaine révision").waitFor();
   step("leçon faite");
 
+  /** Appuie sur le premier bouton utile ; à défaut, avance d'un coup sans attendre le défilement. */
+  const press = (ids) => page.locator(`${ids}, #walk:not([hidden]) #forth:enabled`).first().tap({ timeout: 500 }).catch(() => {});
+
+  // --- partie modèle : rythme et flèches ---
+  const reti = content.lessons.find((x) => x.id === "partie-reti");
+  const moves = reti.items[0].steps;
+  const [first, second] = moves.flatMap((s, i) => (s.user ? [i] : []));
+  const lastMove = page.locator("#played");
+  const [prev, forth, auto] = ["#prev", "#forth", "#auto"].map((id) => page.locator(id));
+  const arrive = (text) => page.waitForFunction((t) => document.querySelector("#played")?.textContent === t, text);
+  const board = () => page.locator("#bsq").innerHTML();
+  await go(`#/lesson/${reti.id}`, reti.title);
+  await page.locator("#start").tap();
+  await arrive("1. e4");
+  const seen = Date.now();
+  await arrive("1… c6");
+  assert.ok(Date.now() - seen > 1250, "un coup doit rester affiché environ une seconde et demie");
+  await auto.tap();
+  await page.getByText("En pause").waitFor();
+  await page.waitForTimeout(2500);
+  assert.equal(await lastMove.textContent(), "1… c6", "la pause arrête le défilement");
+  await prev.tap();
+  await prev.tap();
+  assert.equal(await lastMove.textContent(), "Position de départ");
+  assert.ok(await prev.isDisabled());
+  for (const text of ["1. e4", "1… c6", "2. d4", "2… d5"]) {
+    await forth.tap();
+    assert.equal(await lastMove.textContent(), text);
+  }
+  await auto.tap(); // relance : un coup part tout de suite, puis les autres suivent
+  assert.equal(await lastMove.textContent(), "3. Cc3");
+  await arrive("3… dxe4");
+  await prev.tap();
+  await auto.tap(); // la lecture rejoint la partie et continue
+  await arrive("4. Cxe4");
+  while (!(await page.locator("#show").count())) await press("#go");
+  assert.ok(await forth.isDisabled(), "la flèche ne donne pas la réponse");
+  const asked = await board();
+  await prev.tap();
+  await page.getByText("Tu revois un coup déjà joué").waitFor();
+  await shot("41-coup-revu");
+  await tap(moves[first].move.slice(0, 4)); // l'échiquier ne répond pas pendant qu'on revoit un coup
+  assert.equal(await page.locator("#show").count(), 0);
+  while (!(await page.getByText("les noirs ouvrent le centre").count())) await prev.tap();
+  await page.locator("#live").tap();
+  await page.locator("#show").waitFor();
+  assert.equal(await board(), asked, "retour à la même position");
+  await shot("42-a-toi");
+  await tap(moves[first].move.slice(0, 4));
+  await page.locator("#go").tap();
+  while (!(await page.locator("#show").count())) await press("#go");
+  await prev.tap();
+  await page.reload(); // appli fermée pendant qu'on revoit un coup
+  await page.locator("#resume").tap();
+  await page.locator("#show").waitFor();
+  assert.equal(await lastMove.textContent(), "8… Cxe4");
+  assert.ok(second > first);
+  while (!(await page.locator("#next").count())) {
+    if (await page.locator("#show").count()) await tap(moves[(await page.evaluate(async () => (await (await import("./js/db.js")).setting("resume:partie-reti")).step))].move.slice(0, 4));
+    else await press("#go");
+  }
+  await prev.tap();
+  assert.equal(await lastMove.textContent(), "10… Rc7");
+  await forth.tap();
+  await page.locator("#next").tap();
+  await page.getByText("4 sur 4 du premier coup").waitFor(); // revoir des coups ne change pas le résultat
+  step("partie de Réti : rythme, pause et flèches");
+
   const model = content.lessons.find((x) => x.game);
   await go(`#/lesson/${model.id}`, model.title);
   await page.locator("#start").tap();
   while (!(await page.locator("#next").count())) {
-    const button = page.locator("#show, #go").first();
-    if (await button.count()) await button.tap().catch(() => {});
-    else await page.waitForTimeout(60);
+    await press("#show, #go");
   }
   await page.locator("#next").tap();
   await page.getByText(/^0 sur/).waitFor();
@@ -331,9 +397,7 @@ async function main() {
   const { openings } = await page.evaluate(async () => (await import("./js/app.js")).openingsData());
   const watch = async () => {
     while (!(await page.locator("#next").count())) {
-      const button = page.locator("#go");
-      if (await button.count()) await button.tap().catch(() => {});
-      else await page.waitForTimeout(60);
+      await press("#go");
     }
     await page.locator("#next").tap();
   };
@@ -341,9 +405,7 @@ async function main() {
     for (const item of items) {
       for (const s of item.steps.filter((x) => x.user)) {
         while (!(await page.locator("#show").count())) {
-          const button = page.locator("#go");
-          if (await button.count()) await button.tap().catch(() => {});
-          else await page.waitForTimeout(40);
+          await press("#go");
         }
         const uci = s.move.slice(0, -1);
         await tap(uci);
@@ -362,7 +424,7 @@ async function main() {
   await shot("16-ouverture");
   await page.locator('[data-plan="0"]').tap();
   await page.getByText(quiet.plans[0].line).waitFor();
-  await page.waitForTimeout(900 * quiet.plans[0].moves.length + 300);
+  await page.waitForTimeout(1500 * quiet.plans[0].moves.length);
   await shot("17-plan");
   await page.locator('[data-show="0"]').tap();
   await page.locator("#go").waitFor();
@@ -537,7 +599,7 @@ async function main() {
       if (!reopened) {
         // Android ferme l'appli au milieu de la leçon : même étape, même exercice.
         reopened = true;
-        while (!(await page.locator("#next").count())) await page.locator("#show, #go").first().tap({ timeout: 500 }).catch(() => {});
+        while (!(await page.locator("#next").count())) await press("#show, #go");
         await page.waitForTimeout(150);
         await page.evaluate(() => (location.hash = "#/"));
         await page.reload();
@@ -547,7 +609,7 @@ async function main() {
       }
       for (const limit = Date.now() + 60000; !(await page.getByText("Prochaine révision").count()); ) {
         assert.ok(Date.now() < limit, "la leçon de la séance doit se terminer");
-        await page.locator("#show, #go, #count ~ .panel #next").first().tap({ timeout: 500 }).catch(() => {});
+        await press("#show, #go, #count ~ .panel #next");
       }
     } else {
       await page.locator("#show").waitFor();

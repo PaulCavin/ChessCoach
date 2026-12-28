@@ -33,6 +33,9 @@ summary{cursor:pointer;min-height:32px;align-content:center}
 .boardwrap{position:relative;max-width:calc(100dvh - 300px);min-width:min(100%,260px);margin:0 auto}
 svg.board{width:100%;height:auto;border-radius:8px;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
 .panel{min-height:140px}
+.walk{display:grid;grid-template-columns:64px 1fr 52px 64px;gap:8px;align-items:center;margin-top:10px}
+.walk b{text-align:center;font-variant-numeric:tabular-nums}.walk .btn{padding:0;display:grid;place-items:center;touch-action:manipulation}
+.walk svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .promo{position:absolute;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;gap:8px;border-radius:8px}
 .promo button{width:64px;height:64px;background:#eeeed2;border:0;border-radius:10px;cursor:pointer}.promo svg{width:54px;height:54px}
 nav{position:fixed;inset:auto 0 0;display:flex;justify-content:center;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
