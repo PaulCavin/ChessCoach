@@ -70,3 +70,4 @@ label.btn:focus-within{outline:2px solid var(--blue);outline-offset:2px}
 .bars a{display:block;color:var(--text);min-height:44px}.bars div{display:flex;justify-content:space-between;gap:12px}.bars b{font-variant-numeric:tabular-nums}
 .bars i{display:block;height:10px;min-width:2px;margin:6px 0;background:var(--mark);border-radius:0 4px 4px 0}.bars small{color:var(--muted)}
 .scroll{max-height:320px;overflow:auto}
+.programme{list-style:none;margin:12px 0 0;padding:0}.programme li{padding:10px 0;border-top:1px solid var(--line)}

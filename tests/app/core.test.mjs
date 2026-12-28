@@ -7,6 +7,7 @@ import { criticalMoments, moveLosses } from "../../app/js/analysis.js";
 import { choose, chooseStyle, closest, positionKey, softChoice } from "../../app/js/bots.js";
 import { fromApi, fromPgn, parsePgn, recentGames, splitPgn } from "../../app/js/chesscom.js";
 import { classify, phaseOf } from "../../app/js/classify.js";
+import { advance, begin, compose, doneToday, running, TARGET, units } from "../../app/js/daily.js";
 import { parseInfo } from "../../app/js/engine.js";
 import { review } from "../../app/js/fsrs.js";
 import { drill, explainMove, nameChoices, toItem } from "../../app/js/notation.js";
@@ -15,7 +16,7 @@ import { estimate, history } from "../../app/js/rating.js";
 import { analysedGames, periods, phaseErrors, tagCounts, trend } from "../../app/js/progress.js";
 import { signature, started, whereabouts } from "../../app/js/resume.js";
 import { analyse, boardOf, legalCodes, newGame, opponentName, push, reply, unfinished } from "../../app/js/session.js";
-import { dueTags, mistakesOf, nextPuzzle, tagStates } from "../../app/js/training.js";
+import { dueTags, followMistakes, mistakesOf, nextPuzzle, tagStates, weaknesses } from "../../app/js/training.js";
 import { Chess } from "../../app/vendor/chess.js";
 
 const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
@@ -412,4 +413,98 @@ test("Reprise : la partie d'entraînement non terminée", () => {
   assert.equal(unfinished([played, newGame({ sparring: drill })], { sparring: drill.id }), played, "une partie sans coup ne compte pas");
   assert.equal(unfinished([{ ...played, result: "loss" }], { sparring: drill.id }), null);
   assert.equal(unfinished([played], { sparring: other.id }), null);
+});
+
+// --- séance du jour (D-027) ---
+
+const puzzles = json("../../app/data/puzzles.json");
+const NOW = new Date(2026, 5, 15, 12).getTime();
+const wrong = (id, tag, age, fen = id) => ({ id, tag, fen, ts: NOW - age * DAY });
+const daily = (more = {}) =>
+  compose({ content, openings, notation, strategy, puzzles, runs: [], mistakes: [], reviews: [], tactics: [], waiting: [], elo: 900, now: NOW, random: () => 0.5, ...more });
+const answer = (mistake, grade, age, tag = "hanging_piece") => ({ mistake, tag, grade, ts: NOW - age * DAY });
+
+test("erreur acquise : trois réussites de suite, à des jours différents", () => {
+  const state = (...reviews) => followMistakes([wrong("a", "hanging_piece", 60)], reviews)[0];
+  assert.equal(state().card, null);
+  assert.equal(state(answer("a", 3, 20), answer("a", 3, 20), answer("a", 3, 20)).streak, 1, "le même jour ne compte qu'une fois");
+  assert.equal(state(answer("a", 3, 30), answer("a", 3, 20), answer("a", 3, 10)).acquired, true);
+  assert.equal(state(answer("a", 3, 30), answer("a", 1, 20), answer("a", 3, 10)).streak, 1);
+  assert.equal(state(answer("a", 3, 30), answer("a", 3, 20), answer("a", 3, 10), answer("a", 1, 5)).acquired, false);
+});
+
+test("points faibles : les erreurs récentes pèsent plus, les acquises plus du tout", () => {
+  const mistakes = [wrong("a", "hanging_piece", 200), wrong("b", "hanging_piece", 200), wrong("c", "missed_mate", 1), wrong("d", "king_safety", 0)];
+  const reviews = [30, 20, 10].map((age) => answer("d", 3, age, "king_safety"));
+  assert.deepEqual(weaknesses(followMistakes(mistakes, reviews), NOW), [
+    { tag: "missed_mate", count: 1 },
+    { tag: "hanging_piece", count: 2 },
+  ]);
+});
+
+test("séance sans historique : une leçon du niveau et de la tactique, un quart d'heure environ", () => {
+  for (const elo of [450, 900, 1300, 1900]) {
+    const { steps, seconds, weak } = daily({ elo });
+    assert.deepEqual(weak, []);
+    assert.equal(steps.filter((s) => s.kind === "lesson").length, 1);
+    assert.ok(steps.filter((s) => s.kind === "puzzle").length >= 2);
+    assert.ok(Math.abs(seconds - TARGET) <= 120, `${elo} : ${seconds} s`);
+    assert.equal(new Set(steps.map((s) => s.id || s.key)).size, steps.length, "pas de doublon");
+  }
+});
+
+test("séance : révisions dues d'abord, puis le point faible en leçon et en tactique", () => {
+  const mistakes = [
+    wrong("due", "hanging_piece", 40), wrong("plus-tard", "hanging_piece", 40), wrong("acquise", "hanging_piece", 40),
+    ...[1, 2, 3, 4].map((n) => wrong(`mat${n}`, "missed_mate", n)), wrong("copie", "missed_mate", 9, "mat1"), wrong("roi", "king_safety", 3),
+  ];
+  const reviews = [
+    answer("due", 1, 5), answer("plus-tard", 3, 0),
+    ...[39, 30, 20].map((age) => answer("acquise", 3, age)),
+  ];
+  const missed = puzzles.find((p) => p.level === 1);
+  const { steps, seconds, theme } = daily({ mistakes, reviews, tactics: [{ puzzle: missed.id, ok: false, ts: NOW - 5 * DAY }] });
+  assert.deepEqual(steps.filter((s) => s.kind === "mistake").map((s) => s.id), ["due", "mat1", "mat2", "roi"]);
+  assert.deepEqual(steps[4], { kind: "puzzle", id: missed.id, fresh: false });
+  const lesson = content.lessons.find((x) => x.id === steps[5].key);
+  assert.ok(lesson.tags.includes("missed_mate"));
+  assert.equal(theme, "mate");
+  const fresh = steps.slice(6).map((s) => puzzles.find((p) => p.id === s.id));
+  assert.ok(fresh.filter((p) => p.theme.startsWith("mate")).length >= fresh.length / 2);
+  assert.ok(seconds <= TARGET + 120);
+});
+
+test("séance chargée : elle reste courte, une leçon commencée ou due passe avant une nouvelle", () => {
+  const mistakes = Array.from({ length: 80 }, (_, i) => wrong(`m${i}`, "calculation_error", i));
+  const tactics = puzzles.slice(0, 40).map((p) => ({ puzzle: p.id, ok: false, ts: NOW - 9 * DAY }));
+  const runs = content.lessons.map((x, i) => ({ lesson: x.id, correct: 1, total: 4, ts: NOW - (40 - i) * DAY }));
+  const full = daily({ mistakes, tactics, runs });
+  assert.ok(full.seconds <= TARGET + 150, String(full.seconds));
+  assert.equal(full.steps.find((s) => s.kind === "lesson").key, content.lessons[0].id);
+  const begun = daily({ runs, waiting: [{ key: "no:drill/play" }, { key: "st:menace" }] });
+  assert.deepEqual(begun.steps.find((s) => s.kind === "lesson"), { kind: "lesson", key: "st:menace", why: "commencée" });
+  const all = units(content, openings, notation, strategy);
+  for (const u of all.values()) assert.ok(u.title && u.path && u.raw.length && u.idea.length, u.key);
+});
+
+test("tout est appris : la séance reste possible", () => {
+  const runs = [...units(content, openings, notation, strategy).keys()].map((lesson) => ({ lesson, correct: 1, total: 1, ts: NOW }));
+  const tactics = puzzles.map((p) => ({ puzzle: p.id, ok: true, ts: NOW }));
+  const { steps, seconds } = daily({ runs, tactics });
+  assert.ok(steps.every((s) => s.kind === "puzzle"));
+  assert.ok(Math.abs(seconds - TARGET) <= 120);
+});
+
+test("déroulé : une position ratée revient une fois à la fin, sans compter dans le score", () => {
+  let s = begin([{ kind: "puzzle", id: "a" }, { kind: "puzzle", id: "b" }], NOW);
+  s = advance(s, { total: 1, failed: true, spent: 10 }, NOW + 1);
+  s = advance(s, { good: 1, total: 1, spent: 10 }, NOW + 2);
+  assert.equal(s.finished, null);
+  assert.deepEqual(s.steps[2], { kind: "puzzle", id: "a", retry: true });
+  assert.ok(running(s, NOW + 3));
+  assert.equal(running(s, NOW + DAY), null, "le lendemain, une nouvelle séance");
+  s = advance(s, { total: 1, failed: true, spent: 5 }, NOW + 4);
+  assert.deepEqual([s.good, s.total, s.spent, s.steps.length], [1, 2, 25, 3]);
+  assert.ok(doneToday(s, NOW + 5));
+  assert.equal(doneToday(s, NOW + DAY), false);
 });
