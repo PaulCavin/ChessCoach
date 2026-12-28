@@ -872,6 +872,29 @@ moment jusqu'à ce qu'elles soient acquises.
 
 ---
 
+## D-028 — Bilan de progression dans l'appli (2026-12-27, demande de l'utilisateur)
+
+**Demande.** Voir son Elo estimé dans le temps, et ses erreurs par thème et par phase de jeu.
+
+**Choix.**
+- `app/js/progress.js` compte, `app/js/views/progress.js` affiche. Tout est recalculé depuis les parties et les bilans déjà
+  enregistrés : rien de nouveau n'est stocké, et l'historique existant apparaît dès la première ouverture.
+- **Elo** : l'estimation de D-019 refaite après chaque partie, avec sa fourchette à 90 %. L'axe compte les parties, pas les
+  jours : plusieurs parties le même soir se superposeraient.
+- **Par type** : moments critiques par partie, taxonomie D-001. Les 20 dernières parties analysées au plus (fenêtre de
+  D-013), comparées au même nombre juste avant, à partir de 10 parties. « En baisse » ou « en hausse » n'est écrit que si
+  l'écart dépasse le hasard (90 %, comptes de Poisson) ; sinon « pas de changement net ».
+- **Par phase** : erreurs pour 100 coups joués dans la phase, car une finale est plus rare qu'une ouverture. Phases selon
+  les seuils de D-006 : finale à 13 points de pièces ou moins par camp, sinon ouverture jusqu'au 10e coup, sinon milieu.
+  En dessous de 20 coups dans une phase, aucun taux.
+- Les parties contre le coach et les parties importées comptent ensemble ; les positions d'entraînement, non.
+- C'est un historique. Le classement de ce qu'il faut travailler maintenant reste dans `training.js` (D-027).
+
+**Limite.** Un bilan garde les 4 erreurs les plus graves d'une partie : au-delà, les comptes par type et par phase sont
+sous-estimés. Le nombre de gaffes par partie, lui, est complet.
+
+---
+
 ## D-029 — Finales à jouer contre Stockfish (2026-12-27, demande de l'utilisateur)
 
 **Demande.** Gagner ou tenir des positions clés contre l'ordinateur : mats de base, pions, tours.
