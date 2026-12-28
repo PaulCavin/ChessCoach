@@ -62,7 +62,8 @@ export async function hub() {
   return {
     html: `<div class="top"><h1>Mon parcours</h1><a href="#/settings">Réglages</a></div>
 <div class="card"><div class="muted">Elo estimé par le jeu</div><div class="elo">${est.elo}</div>
-<p class="muted">${estimateText(est)}${chesscom ? ` Dernière cote Chess.com importée : ${chesscom}.` : ""} <a href="#/about">Comment c'est calculé</a></p></div>
+<p class="muted">${estimateText(est)}${chesscom ? ` Dernière cote Chess.com importée : ${chesscom}.` : ""} <a href="#/about">Comment c'est calculé</a></p>
+<div class="row"><a class="btn" href="#/progress">Mon bilan de progression</a></div></div>
 ${dailyCard(today)}
 <div class="card"><b>Ou choisis toi-même</b>${resume}${lesson}${opening}${review}<div class="row">${play}</div></div>
 ${est.elo < 1000 ? reading + planning : planning + reading}

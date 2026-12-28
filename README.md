@@ -81,6 +81,7 @@ Ce qu'elle a en plus de la version Python (D-021) :
   erreur typique et la bonne défense.
 - **Partie en photos** (D-024) : photographiez un vrai échiquier tous les deux ou trois coups. L'appli retrouve les coups,
   pose une question quand elle hésite, puis explique les erreurs. Un gambit connu est reconnu sur une seule photo (D-026). Les photos ne quittent pas le téléphone.
+- **Bilan de progression** (D-028) : Elo estimé partie après partie, erreurs par type et par phase de jeu, comparées à avant.
 - **8 adversaires originaux**, de 840 à 1500, chacun avec son répertoire inhabituel.
 
 Pour la modifier : `python -m chesscoach.app.build` après un changement de leçon ou d'adversaire, puis

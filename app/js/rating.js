@@ -23,6 +23,25 @@ export function estimate(games, start = DEFAULT_START) {
     });
     return v;
   });
+  return summary(logs, n);
+}
+
+/** Estimation après chaque partie, du niveau déclaré (indice 0) à la dernière : mêmes chiffres que `estimate`. */
+export function history(games, start = DEFAULT_START) {
+  let logs = GRID.map((r) => -((r - start) ** 2) / (2 * PRIOR_SD ** 2));
+  const out = [summary(logs, 0)];
+  games.forEach(([opponent, result], i) => {
+    const points = POINTS[result];
+    logs = logs.map((v, k) => {
+      const e = 1 / (1 + 10 ** ((opponent - GRID[k]) / 400));
+      return DECAY * v + points * Math.log(e) + (1 - points) * Math.log(1 - e);
+    });
+    out.push(summary(logs, i + 1));
+  });
+  return out;
+}
+
+function summary(logs, n) {
   const top = Math.max(...logs);
   const mass = logs.map((v) => Math.exp(v - top));
   const total = mass.reduce((a, b) => a + b, 0);
