@@ -1,6 +1,6 @@
 # Installation neuve comme dans le README, puis tests et chaîne complète jusqu'aux bilans.
 name: tests
-# Le Mac Apple Silicon a son propre fichier, tests-mac-arm.yml : GitHub en manque trop souvent.
+# Les Mac ont leur propre fichier, tests-mac.yml : GitHub en manque trop souvent.
 on:
   pull_request:
   push:
@@ -22,8 +22,7 @@ jobs:
         machine: >-
           ${{ fromJSON(inputs.machines || '[
           {"os": "ubuntu-latest", "python": "3.11"},
-          {"os": "ubuntu-latest", "python": "3.12"},
-          {"os": "macos-15-intel", "python": "3.12"}
+          {"os": "ubuntu-latest", "python": "3.12"}
           ]') }}
     runs-on: ${{ matrix.machine.os }}
     timeout-minutes: 15
