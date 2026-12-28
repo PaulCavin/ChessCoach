@@ -9,6 +9,7 @@ import { lessonForTag } from "../path.js";
 import { legalCodes, REPORT_DEPTH } from "../session.js";
 import { dueTags, gradeLoss, nextPuzzle, puzzleLevel, tagStates } from "../training.js";
 import { $, BOARD, day, errorCard, esc, fr, on, pawns, plural, refresh, top } from "../ui.js";
+import { endgameAdvice } from "./endgames.js";
 
 export const THEMES = {
   free: "Pièce en prise",
@@ -25,11 +26,12 @@ async function mistakeStates() {
 }
 
 export async function train() {
-  const [data, puzzles, tries, tags] = await Promise.all([
+  const [data, puzzles, tries, tags, finals] = await Promise.all([
     content(),
     asset("data/puzzles.json"),
     db.all("tactics"),
     mistakeStates(),
+    endgameAdvice(),
   ]);
   const now = Date.now();
   const due = dueTags(tags, now);
@@ -50,6 +52,8 @@ export async function train() {
 <div class="card"><b>Tactique</b><p class="muted">${plural(puzzles.length, "position")} où un seul coup convient, choisies selon ton niveau.${score}</p>
 <div class="row"><a class="btn main" href="#/train/tactics">S'entraîner</a></div>
 <details><summary class="muted">Choisir un thème (le thème donne un indice)</summary><ul class="list">${themes.join("")}</ul></details></div>
+<div class="card"><b>Finales à jouer</b> <span class="muted">${finals.done}/${finals.book.endgames.length}</span><p class="muted">Gagne ou tiens des positions clés contre Stockfish : mats de base, pions, tours, pièces mineures.</p>
+<div class="row">${finals.next ? `<a class="btn main" href="#/endgames/${finals.next.id}">${esc(finals.next.title)}</a>` : ""}<a class="btn" href="#/endgames">Toutes les finales</a></div></div>
 <div class="card"><b>Rejouer mes erreurs</b>
 ${
   rows.length

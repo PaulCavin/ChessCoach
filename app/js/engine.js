@@ -104,22 +104,22 @@ export class Engine {
   }
 
   /** Tous les coups légaux notés, point de vue du joueur au trait : [{move, cp}]. */
-  scores(fen, depth) {
+  scores(fen, depth, movetime = undefined) {
     return this.exclusive(async () => {
-      const { infos } = await this.search(fen, { depth, multipv: load(fen).moves().length });
+      const { infos } = await this.search(fen, { depth, movetime, multipv: load(fen).moves().length });
       const cp = (i) => (i.mate === null ? i.cp : i.mate > 0 ? 100000 - i.mate : -100000 - i.mate);
       return infos.map((i) => ({ move: i.pv[0], cp: cp(i) }));
     });
   }
 
   /** Éval d'une position, point de vue des blancs : {cp, mate, best, winner}. Positions finales gérées. */
-  evaluate(fen, depth) {
+  evaluate(fen, depth, movetime = undefined) {
     return this.exclusive(async () => {
       const board = load(fen);
       const white = board.turn() === "w";
       if (board.isCheckmate()) return { cp: null, mate: null, best: null, winner: !white };
       if (board.isStalemate() || board.isInsufficientMaterial()) return { cp: 0, mate: null, best: null, winner: null };
-      const { best, infos } = await this.search(fen, { depth });
+      const { best, infos } = await this.search(fen, { depth, movetime });
       const sign = white ? 1 : -1;
       const { cp, mate } = infos.find((i) => i.multipv === 1);
       return { cp: cp === null ? null : sign * cp, mate: mate === null ? null : sign * mate, best, winner: null };

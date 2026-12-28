@@ -892,3 +892,31 @@ moment jusqu'à ce qu'elles soient acquises.
 
 **Limite.** Un bilan garde les 4 erreurs les plus graves d'une partie : au-delà, les comptes par type et par phase sont
 sous-estimés. Le nombre de gaffes par partie, lui, est complet.
+
+---
+
+## D-029 — Finales à jouer contre Stockfish (2026-12-27, demande de l'utilisateur)
+
+**Demande.** Gagner ou tenir des positions clés contre l'ordinateur : mats de base, pions, tours.
+
+**Choix.**
+- 23 finales (`learn/endgames.py`), de « Mater avec deux tours » au mat fou et cavalier. Chacune a une méthode en trois
+  points et deux à quatre positions. L'essai suivant change de position, puis passe au miroir gauche-droite : on apprend
+  l'idée, pas une suite de coups.
+- **La faute est annoncée tout de suite.** Après chaque coup, Stockfish dit si le gain ou la nulle tient encore
+  (`app/js/endgames.js`). Sinon, le joueur reprend son coup, voit le bon ou s'arrête. Deux recherches, la seconde plus
+  longue, doivent être d'accord avant d'annoncer une faute. Un pat ou une triple répétition se reprend de la même façon.
+- **L'adversaire tend des pièges quand il faut tenir.** Dans une position nulle, tous les coups se valent pour Stockfish, et
+  il répétait la position : la nulle tombait toute seule. Il évite maintenant les positions déjà vues et choisit, parmi cinq
+  coups équivalents, celui où le plus de réponses perdent.
+- **Fin anticipée** : une finale de pions ou de tours s'arrête dès qu'il ne reste qu'un mat de base, qui a sa propre finale.
+- Acquise si elle est réussie sans reprise, révisions selon la règle de D-018. Avec reprise, elle compte pour moitié.
+- Tout se déduit des parties enregistrées dans `games` : aucun nouveau magasin. Les huit positions déjà proposées dans les
+  leçons suivent ces règles, et comptent dans les deux endroits. Appli autonome seulement, hors Elo.
+
+**Mesure.** Le moteur de l'appli a jugé 1 473 positions tirées de parties simulées, avec des fautes au hasard. Sur les 970
+de quatre pièces au plus, comparées aux tables de finales Syzygy (vérité exacte), et sur les 503 autres, comparées à
+Stockfish 17.1 plus profond : aucun désaccord. Contrôle du contenu : `python -m chesscoach.learn.endgames`.
+
+**Limite.** Les temps de réponse n'ont été mesurés que sur un ordinateur : environ 0,4 seconde par réponse quand il faut
+tenir, 20 millisecondes pour juger un coup. Les recherches sont plafonnées, mais un téléphone sera plus lent.

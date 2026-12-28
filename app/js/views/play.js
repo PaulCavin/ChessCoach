@@ -1,11 +1,13 @@
 // Partie contre le coach : choix de l'adversaire, jeu, bilan (D-019).
-import { boardInput, getFlip, lastHl, renderBoard, setFlip } from "../../generated/board.js";
+import { boardInput, getFlip, lastHl, renderBoard, setFlip, uciSq } from "../../generated/board.js";
 import { content, currentEstimate, engine, openingsData, ratedGames } from "../app.js";
 import { closest } from "../bots.js";
 import * as db from "../db.js";
+import { endgameReply, findSlip, giveUp, missedWin, record, retake, settled, win } from "../endgames.js";
 import { estimateText } from "../rating.js";
 import { boardOf, legalCodes, myTurn, newGame, opponentName, push, reply, resign } from "../session.js";
-import { $, BOARD, day, errorCard, esc, fr, on, RESULT, top } from "../ui.js";
+import { $, BOARD, day, errorCard, esc, fr, on, plural, RESULT, top } from "../ui.js";
+import { endgamesData, goalText, startEndgame } from "./endgames.js";
 import { showReport } from "./report.js";
 
 export async function setup() {
@@ -55,35 +57,45 @@ export async function board(id) {
   const data = await content();
   const game = await db.get("games", +id);
   if (!game) throw new Error("cette partie n'existe pas");
-  const drill = game.sparring ? data.sparrings[game.sparring] : null;
-  const lesson = drill && data.lessons.find((x) => x.sparrings.includes(drill.id));
+  const endgame = game.sparring ? (await endgamesData()).endgames.find((e) => e.id === game.sparring) : null;
+  const drill = endgame || (game.sparring ? data.sparrings[game.sparring] : null);
+  const lesson = drill && !game.endgame && data.lessons.find((x) => x.sparrings.includes(drill.id));
   const opening = game.opening && (await openingsData()).openings.find((o) => o.id === game.opening);
-  const back = lesson ? `#/lesson/${lesson.id}` : opening ? `#/openings/${opening.id}` : "#/play";
-  const goal = drill && (drill.goal === "win" ? "Gagne cette position." : `Tiens la nulle pendant ${drill.hold} coups.`);
+  const back = game.endgame ? `#/endgames/${drill.id}` : lesson ? `#/lesson/${lesson.id}` : opening ? `#/openings/${opening.id}` : "#/play";
+  const goal = endgame ? goalText(endgame) : drill && (drill.goal === "win" ? "Gagne cette position." : `Tiens la nulle pendant ${drill.hold} coups.`);
   return {
-    html: `${top(drill?.title || opening?.name || `Contre ${opponentName(game, data)}`, back, drill ? "Leçon" : "Retour")}
+    html: `${top(drill?.title || opening?.name || `Contre ${opponentName(game, data)}`, back, game.endgame ? "Méthode" : drill ? "Leçon" : "Retour")}
 ${drill ? `<div class="card" style="margin-bottom:12px"><b>${goal}</b> ${esc(drill.brief)}</div>` : ""}${opening ? `<div class="card" style="margin-bottom:12px"><b>À toi d'appliquer un plan.</b> Adversaire à ${game.opponent}, la partie ne compte pas pour l'Elo.${opening.plans.map((p) => `<br><span class="muted">${esc(p.title)}</span>`).join("")}</div>` : ""}${BOARD}
 <div class="card panel" aria-live="polite"><div id="panel"></div><div id="report"></div></div>
 <div class="row"><button class="btn" id="flip">Retourner l'échiquier</button></div><p class="muted" id="moves"></p>`,
-    ready: (alive) => start({ game, data, drill, opening, back, alive }),
+    ready: (alive) => start({ game, data, drill, endgame, opening, back, alive }),
   };
 }
 
-function start({ game, data, drill, opening, back, alive }) {
+function start({ game, data, drill, endgame, opening, back, alive }) {
   let position = boardOf(game);
   let legal = legalCodes(position);
   let busy = false;
   let asking = false;
+  let answer = false; // le bon coup est montré après une faute en finale
+  let best = null; // record en finale
   let error = "";
   setFlip(game.color === "black");
   const input = boardInput($("svg.board"), {
-    legal: () => (busy || game.result || !myTurn(game, position) ? [] : legal),
+    legal: () => (busy || game.result || game.slip || !myTurn(game, position) ? [] : legal),
     fen: () => position.fen(),
     draw,
     move: (code) => play(code.slice(0, -1)),
   });
 
   function draw() {
+    if (game.slip && answer) {
+      const before = boardOf({ ...game, moves: game.moves.slice(0, game.slip.ply) }).fen();
+      const arrow = (uci, color, name) => [...uciSq(uci.slice(0, 2)), ...uciSq(uci.slice(2, 4)), color, name];
+      const arrows = [arrow(game.moves[game.slip.ply], "#e5533d", "red"), arrow(game.slip.best, "#3ca63c", "green")];
+      $("#bsq").innerHTML = renderBoard(before, { arrows });
+      return;
+    }
     const extra = input.extra();
     lastHl(extra, game.moves.at(-1));
     $("#bsq").innerHTML = renderBoard(position.fen(), extra);
@@ -108,25 +120,47 @@ function start({ game, data, drill, opening, back, alive }) {
     }
     busy = false;
     if (!alive()) return;
+    if (game.result && endgame) best = record(endgame.id, await db.all("games"));
+    if (!alive()) return;
     paint();
     if (game.result && !drill && !error) finishGame();
   }
 
   async function coachMoves() {
-    if (game.result || myTurn(game, position)) return;
-    const uci = await reply(engine, game, data);
+    if (game.result || game.slip || myTurn(game, position)) return;
+    if (endgame && game.moves.length) {
+      const slip = await findSlip(engine, game, endgame.goal);
+      if (!alive() || game.result) return;
+      if (slip) return store({ ...game, slip });
+    }
+    const uci = endgame ? await endgameReply(engine, game, endgame.goal) : await reply(engine, game, data);
     if (!alive() || game.result) return; // écran quitté (la réponse viendra à la reprise) ou partie abandonnée
-    await store(push(game, uci, drill));
+    await advance(uci);
+    if (!endgame || game.result || game.slip) return;
+    const reason = await settled(engine, game, endgame);
+    if (reason && alive() && !game.result) await store(win(game, reason));
+  }
+
+  /** Joue un coup. En finale, un pat ou une répétition qui gâche le gain se reprend au lieu de finir la partie. */
+  async function advance(uci) {
+    const next = push(game, uci, drill);
+    await store(endgame ? await missedWin(engine, next) : next);
   }
 
   function play(uci) {
     input.clear();
     guarded(async () => {
-      await store(push(game, uci, drill));
+      await advance(uci);
       if (!alive()) return;
       paint();
       await coachMoves();
     });
+  }
+
+  /** La partie suivante : en finale, une autre position. */
+  async function restart() {
+    if (game.endgame) return startEndgame(endgame, await db.all("games"));
+    return db.put("games", again());
   }
 
   async function finishGame() {
@@ -137,19 +171,41 @@ function start({ game, data, drill, opening, back, alive }) {
   }
 
   const again = () =>
-    drill ? newGame({ sparring: drill }) : newGame({ opening, bot: data.bots.find((b) => b.elo === game.opponent) });
+    drill ? newGame({ sparring: { ...drill, fen: game.startFen } }) : newGame({ opening, bot: data.bots.find((b) => b.elo === game.opponent) });
 
   function finished() {
     const won = drill ? game.reason.startsWith("objectif atteint") : game.result === "win";
     const title = drill ? (won ? "Objectif atteint" : "Objectif manqué") : RESULT[game.result];
     const next = drill || opening
-      ? '<button class="btn main" id="again">Recommencer</button>'
+      ? `<button class="btn main" id="again">${game.endgame ? "Autre position" : "Recommencer"}</button>`
       : '<a class="btn main" href="#/play">Nouvelle partie</a>';
     return `<div class="big ${won ? "ok" : "no"}">${title}</div><p class="muted">${esc(game.reason.replace(/^objectif [^:]+: /, ""))}</p>
-${drill ? "" : '<p id="elo"></p>'}<div class="row">${next}<a class="btn" href="${drill || opening ? back : "#/"}">${drill ? "Retour à la leçon" : opening ? "Retour à l'ouverture" : "Mon parcours"}</a></div>`;
+${endgame && won ? `<p>${endgameScore()}</p>` : ""}${drill ? "" : '<p id="elo"></p>'}<div class="row">${next}<a class="btn" href="${drill || opening ? back : "#/"}">${game.endgame ? "La méthode" : drill ? "Retour à la leçon" : opening ? "Retour à l'ouverture" : "Mon parcours"}</a></div>`;
+  }
+
+  function endgameScore() {
+    const took = `En ${plural(Math.ceil(game.moves.length / 2), "coup")}`;
+    if (game.retakes) return `${took}, après avoir repris ${plural(game.retakes, "coup")}. Elle reviendra bientôt, pour la réussir du premier coup.`;
+    return `${took}, sans rien laisser échapper.${endgame.goal === "win" && best ? ` Ton record : ${plural(best, "coup")}.` : ""}`;
+  }
+
+  /** Un coup a laissé échapper l'objectif : le reprendre, voir la réponse ou s'arrêter. */
+  function slipped() {
+    const { ply, why } = game.slip;
+    const before = boardOf({ ...game, moves: game.moves.slice(0, ply) });
+    const right = fr(before.move(game.slip.best).san);
+    before.undo();
+    const played = fr(before.move(game.moves[ply]).san);
+    const wins = endgame.goal === "win";
+    const text = why
+      ? `La partie serait nulle : ${esc(why)}.`
+      : wins ? "Avec une bonne défense, la position est maintenant nulle." : "La position est maintenant perdue.";
+    return `<div class="big no">${esc(played)} laisse échapper ${wins ? "le gain" : "la nulle"}</div><p>${answer ? `Il fallait jouer <b class="ok">${esc(right)}</b>.` : text}</p>
+${error ? errorCard(error) : ""}<div class="row"><button class="btn main" id="retake">Reprendre ce coup</button>${answer ? "" : '<button class="btn" id="answer">Voir le bon coup</button>'}<button class="btn" id="stop">Arrêter là</button></div>`;
   }
 
   function playing() {
+    if (game.slip) return slipped();
     if (asking) {
       return `<div class="big">Abandonner la partie ?</div><p class="muted">${drill || opening ? "Tu pourras la recommencer." : "Elle comptera comme une défaite."}</p>
 <div class="row"><button class="btn" id="yes">Abandonner</button><button class="btn main" id="no">Continuer</button></div>`;
@@ -168,6 +224,18 @@ ${position.isCheck() && mine ? '<p class="no">Échec !</p>' : ""}${error ? error
       asking = value;
       paint();
     };
+    on("answer", () => {
+      answer = true;
+      paint();
+    });
+    on("retake", () => {
+      answer = false;
+      guarded(() => store(retake(game)));
+    });
+    on("stop", () => {
+      answer = false;
+      guarded(() => store(giveUp(game, endgame.goal)));
+    });
     on("retry", () => guarded(coachMoves));
     on("resign", ask(true));
     on("no", ask(false));
@@ -176,7 +244,7 @@ ${position.isCheck() && mine ? '<p class="no">Échec !</p>' : ""}${error ? error
       guarded(() => store(resign(game)));
     });
     on("again", async () => {
-      location.hash = `#/play/${await db.put("games", again())}`;
+      location.hash = `#/play/${await restart()}`;
     });
   }
 

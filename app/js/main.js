@@ -3,6 +3,7 @@ import { PIECES } from "../generated/board.js";
 import { $, errorCard, top } from "./ui.js";
 import { about, settings } from "./views/settings.js";
 import { daily } from "./views/daily.js";
+import { endgame, endgames } from "./views/endgames.js";
 import { games, gameReport } from "./views/games.js";
 import { hub } from "./views/hub.js";
 import { lesson } from "./views/lesson.js";
@@ -34,6 +35,8 @@ const ROUTES = [
   [/^\/train$/, "train", train],
   [/^\/train\/tactics(?:\/(\w+))?$/, "train", tactics],
   [/^\/train\/mistakes(?:\/(\w+))?$/, "train", mistakes],
+  [/^\/endgames$/, "train", endgames],
+  [/^\/endgames\/([\w-]+)$/, "train", endgame],
   [/^\/games$/, "games", games],
   [/^\/photos$/, "games", photos],
   [/^\/photos\/(photo:\w+)$/, "games", photoGame],

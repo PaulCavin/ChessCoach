@@ -425,6 +425,64 @@ async function main() {
   await shot("6-position-a-jouer");
   step("position à jouer");
 
+  // --- finales à jouer ---
+  const { endgames } = await page.evaluate(async () => (await import("./js/app.js")).asset("generated/endgames.json"));
+  const ready = () =>
+    page.waitForFunction(() => /À toi de jouer|laisse échapper|Objectif/.test(document.querySelector("#panel")?.textContent));
+  /** Joue les coups de Stockfish jusqu'à la fin de la finale. */
+  const finishEndgame = async () => {
+    for (let guard = 0; guard < 60; guard++) {
+      await ready();
+      const game = (await rows("games")).at(-1);
+      if (game.result) return game;
+      assert.equal(game.slip ?? null, null, `${game.sparring} : fausse alerte après ${game.moves}`);
+      const uci = await page.evaluate(async (g) => {
+        const { boardOf } = await import("./js/session.js");
+        return (await import("./js/app.js")).engine.play(boardOf(g).fen(), { depth: 18, movetime: 800 });
+      }, game);
+      await tap(uci);
+      await page.waitForFunction(async (n) => (await (await import("./js/db.js")).all("games")).at(-1).moves.length > n, game.moves.length);
+    }
+    throw new Error("la finale ne se termine pas");
+  };
+  await go("#/train", "Exercices");
+  await page.getByRole("link", { name: "Toutes les finales" }).tap();
+  await page.getByRole("heading", { name: "Finales à jouer", level: 1 }).waitFor();
+  assert.equal(await page.locator(".list a").count(), endgames.length);
+  await shot("34-finales");
+  await page.getByRole("link", { name: /La percée/ }).tap();
+  await page.getByRole("heading", { name: "La percée", level: 1 }).waitFor();
+  await shot("35-methode");
+  await page.locator("#start").tap();
+  await page.getByText("À toi de jouer").waitFor();
+  await tap("g1f1"); // le roi flâne : le gain s'envole
+  await page.getByText("Rf1 laisse échapper le gain").waitFor();
+  await shot("36-gain-manque");
+  await page.reload(); // l'appli est fermée à ce moment-là
+  await page.locator("#answer").tap();
+  await page.getByText("Il fallait jouer b6.").waitFor();
+  assert.equal(await page.locator("#bsq line").count(), 2);
+  await shot("37-bon-coup");
+  await page.locator("#retake").tap();
+  await tap("b5b6");
+  let final = await finishEndgame();
+  assert.deepEqual([final.result, final.retakes], ["win", 1]);
+  await page.getByText("après avoir repris 1 coup").waitFor();
+  await page.locator("#again").tap();
+  await page.getByText("À toi de jouer").waitFor();
+  assert.notEqual((await rows("games")).at(-1).startFen, final.startFen);
+  final = await finishEndgame();
+  await page.getByText("sans rien laisser échapper").waitFor();
+  await shot("38-finale-reussie");
+  const square = endgames.find((e) => e.id === "carre-du-pion");
+  await go(`#/endgames/${square.id}`, square.title);
+  await page.locator("#start").tap();
+  assert.equal((await finishEndgame()).reason, "objectif atteint : matériel insuffisant");
+  await go("#/endgames", "Finales à jouer");
+  assert.equal(await page.locator(".st.done").count(), 2);
+  await shot("39-finales-apres");
+  step("finales : faute reprise, gain, nulle");
+
   await go("#/train/mistakes", "Rejouer mes erreurs");
   let mistakes = await rows("mistakes");
   assert.ok(mistakes.length > 0);
