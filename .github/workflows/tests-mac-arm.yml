@@ -1,0 +1,20 @@
+# Les mêmes tests sur un Mac Apple Silicon, seulement quand l'installation ou le moteur change.
+# GitHub manque souvent de ces machines : au bout de 15 minutes d'attente, il annule et signale un échec
+# alors qu'aucun test n'a démarré. À lancer aussi à la main : Actions > tests-mac-arm > Run workflow.
+name: tests-mac-arm
+on:
+  pull_request:
+    paths:
+      - .github/workflows/tests-mac-arm.yml
+      - .github/workflows/tests.yml
+      - scripts/install_stockfish.sh
+      - pyproject.toml
+      - chesscoach/engine/**
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac-arm:
+    uses: ./.github/workflows/tests.yml
+    with:
+      machines: '[{"os": "macos-latest", "python": "3.12"}]'
