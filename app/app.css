@@ -76,3 +76,5 @@ label.btn:focus-within{outline:2px solid var(--blue);outline-offset:2px}
 .bars i{display:block;height:10px;min-width:2px;margin:6px 0;background:var(--mark);border-radius:0 4px 4px 0}.bars small{color:var(--muted)}
 .scroll{max-height:320px;overflow:auto}
 .programme{list-style:none;margin:12px 0 0;padding:0}.programme li{padding:10px 0;border-top:1px solid var(--line)}
+#page{height:46dvh;min-height:260px;overflow:auto;background:#fff;border-radius:8px;cursor:zoom-in}#page img{display:block;width:100%;height:auto}#page.big{cursor:zoom-out}#page.big img{width:220%}
+#side .boardwrap{max-width:min(100%,52dvh)}

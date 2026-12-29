@@ -945,3 +945,56 @@ Stockfish 17.1 plus profond : aucun désaccord. Contrôle du contenu : `python -
 
 **Limite.** Les temps de réponse n'ont été mesurés que sur un ordinateur : environ 0,4 seconde par réponse quand il faut
 tenir, 20 millisecondes pour juger un coup. Les recherches sont plafonnées, mais un téléphone sera plus lent.
+
+---
+
+## D-030 — Cours d'après le Bréviaire de Tartakover (2026-12-27, demande de l'utilisateur)
+
+**Demande.** Ajouter le contenu du *Bréviaire des échecs* (Stock, 1934) dans l'appli.
+
+**Contrainte.** Le livre reste protégé aux États-Unis jusqu'à fin 2029, même une fois libre en France (D-022), et le dépôt
+est public. Son texte n'est donc pas recopié. Il n'a pas été lu non plus : seuls quelques passages ont pu être vérifiés,
+avec leur page, dans les *Chess Notes* d'Edward Winter.
+
+**Choix.**
+- **Sept leçons, huit parties** (`learn/tartakover.py`) : roquer, f7, gambit, menacer, ne pas tout prendre, plan, finale. Le
+  choix des thèmes est celui de ChessCoach, pas le plan du livre.
+- **Chaque leçon dit ce qui vient du livre** (`book`) : une citation courte avec sa page, une partie qui s'y trouve, ou
+  « aucun passage vérifié ». Un test l'exige.
+
+| Leçon | Vérifié dans le livre |
+|---|---|
+| Roquer | maxime latine, p. 83 de l'édition anglaise (1937) ; p. 108 en français, d'après Winter |
+| f7 | von Holzhausen – Tarrasch, p. 108-109, avec une fin que Winter montre fausse (C.N. 6382) |
+| Gambit | Kesten – Tritch, p. 95-96 de l'édition anglaise seulement (C.N. 9196) |
+| Menacer | la menace plus forte que l'exécution, p. 229 de l'édition anglaise (C.N. 4328) |
+| Plan | « mieux vaut un plan douteux que pas de plan du tout », p. 65 (C.N. 9179) |
+| Ne pas tout prendre, finale | rien : parties de Tartakover |
+
+- **Même règle que D-023** : Stockfish contrôle chaque coup demandé et s'affiche à côté du coup joué. `strategy.Course`
+  porte les deux cours ; `python -m chesscoach.learn.tartakover` refait les faits en 30 secondes.
+- **Parties** : Maróczy recoupée entre deux sources, qui ne diffèrent qu'au 32e coup, hors de la leçon. Von Holzhausen et
+  Kesten viennent de Winter. Les cinq autres viennent d'une seule source (Exeter Chess Club ou Wikipédia en français).
+- Appli autonome seulement ; passages dans `runs` sous `ta:…`.
+
+**À reprendre** si l'utilisateur fournit des pages du livre : suivre son plan et ses exemples, toujours sans copier ses
+phrases.
+
+---
+
+## D-031 — « Mon livre » : les pages du joueur, sur son téléphone (2026-12-28, demande de l'utilisateur)
+
+**Demande.** L'utilisateur possède le *Bréviaire* et veut son contenu dans l'appli. D-030 explique pourquoi il ne peut pas
+être publié ici ; ses propres pages, gardées sur son téléphone, ne sont pas publiées.
+
+**Choix.**
+- `app/js/book.js`, `views/book.js` : des photos de pages, réduites à 2000 pixels, numérotées toutes seules à partir de la
+  première. N'importe quel livre convient. Aucune page n'est envoyée.
+- **Un échiquier libre sous la page** : les deux camps jouent, on revient en arrière, on recopie un diagramme, et
+  Stockfish donne son avis sur la position. Chaque page garde ses coups.
+- **Base IndexedDB à part** (`chesscoach-book`) : ni la structure de la base existante ni la sauvegarde ne changent. Les
+  pages n'entrent pas dans la sauvegarde, qui deviendrait énorme et peut être partagée ; l'appli le dit.
+- Écartés pour l'instant : lire le texte ou les diagrammes automatiquement (fiabilité non mesurée sur un vieux livre), et
+  les fichiers PDF, qui demandent d'embarquer un lecteur.
+
+**Limite.** Testé avec des pages fabriquées, sur un téléphone simulé, pas avec de vraies photos du livre.

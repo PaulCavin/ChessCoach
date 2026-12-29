@@ -25,6 +25,7 @@ const vectors = json("vectors.json");
 const content = json("../../app/generated/content.json");
 const { openings } = json("../../app/generated/openings.json");
 const strategy = json("../../app/generated/strategy.json");
+const tartakover = json("../../app/generated/tartakover.json");
 const notation = json("../../app/generated/notation.json");
 const DAY = 86400000;
 
@@ -364,7 +365,7 @@ test("notation : tirages variés et toujours jouables", () => {
 });
 
 test("stratégie : chaque coup demandé est jouable, et les coups « aussi bons » sont de vrais autres coups", () => {
-  for (const lesson of strategy) {
+  for (const lesson of [...strategy, ...tartakover]) {
     for (const item of lesson.items) {
       const board = new Chess(item.steps[0].fen);
       assert.ok(item.steps.some((s) => s.user), lesson.id);

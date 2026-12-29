@@ -20,7 +20,7 @@ from pathlib import Path
 import chess
 
 from chesscoach.engine.analysis import PositionEval, critical_moments, move_losses
-from chesscoach.learn import notation, strategy
+from chesscoach.learn import notation, strategy, tartakover
 from chesscoach.learn.curriculum import LESSONS, SPARRINGS, STAGES
 from chesscoach.learn.endgames import ENDGAMES, FAMILIES
 from chesscoach.learn.model import Exercise
@@ -301,28 +301,28 @@ def notation_course() -> list[dict]:
     ]
 
 
-def _compare(game: str, ply: int, facts: dict[str, dict]) -> dict:
-    """Le coup de Capablanca et celui de Stockfish dans la même position, évals du point de vue de Capablanca."""
-    board, fact = strategy.before(game, ply), facts[str(ply)]
+def _compare(course: strategy.Course, game: str, ply: int, facts: dict[str, dict]) -> dict:
+    """Le coup de la partie et celui de Stockfish dans la même position, évals du point de vue de qui joue."""
+    board, fact = course.before(game, ply), facts[str(ply)]
     number = f"{board.fullmove_number}{'.' if board.turn else '...'}"
 
     def side(move: chess.Move, cp: int) -> dict:
         return {"move": move.uci(), "san": f"{number} {french(board.san(move))}", "cp": cp}
 
-    capablanca = side(strategy.played(game, ply), fact["cp"])
+    actual = side(course.played(game, ply), fact["cp"])
     return {
         "fen": board.fen(),
-        "played": capablanca,
+        "played": actual,
         "best": side(chess.Move.from_uci(fact["best"]), fact["bestCp"]),
     }
 
 
-def _guided(item: strategy.Guided, facts: dict[str, dict]) -> dict:
+def _guided(course: strategy.Course, item: strategy.Guided, facts: dict[str, dict]) -> dict:
     """Morceau de partie : l'élève trouve les coups annoncés, le reste défile."""
-    board, steps = strategy.before(item.game, item.first), []
+    board, steps = course.before(item.game, item.first), []
     white = next(iter(item.guess)) % 2 == 1
     mine = strategy.compared(item)
-    sans = strategy.GAMES[item.game].moves.split()
+    sans = course.games[item.game].moves.split()
     for ply in range(item.first, item.last + 1):
         move = board.parse_san(sans[ply - 1])
         step = {"fen": board.fen(), "move": _code(board, move), "san": board.san(move), "user": ply in item.guess}
@@ -335,7 +335,7 @@ def _guided(item: strategy.Guided, facts: dict[str, dict]) -> dict:
             if not note and fact["bestCp"] - fact["cp"] > strategy.MAX_LOSS:
                 note = "Stockfish préfère ici un autre coup."  # le défilement s'arrête pour montrer la différence
             if note:
-                step["compare"] = _compare(item.game, ply, facts)
+                step["compare"] = _compare(course, item.game, ply, facts)
         if note:
             step["note"] = f"{board.fullmove_number}{'.' if board.turn else '…'} {french(step['san'])} : {note}"
         steps.append(step)
@@ -343,36 +343,39 @@ def _guided(item: strategy.Guided, facts: dict[str, dict]) -> dict:
     return {
         "guess": True,
         "title": item.title,
-        "prompt": "Quel coup joue Capablanca ?",
+        "who": course.who(item),
+        "prompt": f"Quel coup joue {course.who(item)} ?",
         "explain": item.end,
-        "line": strategy.GAMES[item.game].name,
+        "line": course.games[item.game].name,
         "steps": steps,
         "final": board.fen(),
         "flip": not white,
     }
 
 
-def _strategy_item(item, facts: dict[str, dict]) -> dict:
+def _strategy_item(course: strategy.Course, item, facts: dict[str, dict]) -> dict:
     if isinstance(item, strategy.Guided):
-        return _guided(item, facts[item.game])
-    payload = exercise_payload(strategy.exercise(item))
+        return _guided(course, item, facts[item.game])
+    payload = exercise_payload(course.exercise(item))
     if isinstance(item, strategy.Find):
-        payload["compare"] = [_compare(item.game, ply, facts[item.game]) for ply in strategy.compared(item)]
+        payload["who"] = course.who(item)
+        payload["compare"] = [_compare(course, item.game, ply, facts[item.game]) for ply in strategy.compared(item)]
     return payload
 
 
-def strategy_course() -> list[dict]:
-    facts = json.loads(strategy.FACTS.read_text(encoding="utf-8"))
+def strategy_course(course: strategy.Course = strategy.COURSE) -> list[dict]:
+    facts = json.loads(course.facts.read_text(encoding="utf-8"))
     return [
         {
             "id": x.id,
             "title": x.title,
             "idea": list(x.idea),
             "habit": x.habit,
-            "source": strategy.SOURCE,
-            "items": [_strategy_item(item, facts) for item in x.items],
+            "book": x.book,
+            "source": course.source,
+            "items": [_strategy_item(course, item, facts) for item in x.items],
         }
-        for x in strategy.LESSONS
+        for x in course.lessons
     ]
 
 
@@ -533,6 +536,7 @@ def outputs() -> dict[Path, str]:
         ROOT / "app" / "generated" / "content.json": dump(content()),
         ROOT / "app" / "generated" / "openings.json": dump(openings()),
         ROOT / "app" / "generated" / "strategy.json": dump(strategy_course()),
+        ROOT / "app" / "generated" / "tartakover.json": dump(strategy_course(tartakover.COURSE)),
         ROOT / "app" / "generated" / "endgames.json": dump(endgames()),
         ROOT / "app" / "generated" / "notation.json": dump(notation_course()),
         ROOT / "app" / "generated" / "board.js": board_module(),

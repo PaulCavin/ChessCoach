@@ -38,7 +38,9 @@ export const notationKey = (id) => `no:${id}`;
 
 export const strategyKey = (id) => `st:${id}`;
 
-/** Cours à part (notation D-022, stratégie D-023), avec la même règle que les leçons. */
+export const breviaryKey = (id) => `ta:${id}`;
+
+/** Cours à part (notation D-022, stratégie D-023, Tartakover D-030), avec la même règle que les leçons. */
 export function courseStates(lessons, key, mastery, runs) {
   return lessonStates({ lessons: lessons.map((x) => ({ ...x, id: key(x.id), short: x.id })), mastery }, runs);
 }

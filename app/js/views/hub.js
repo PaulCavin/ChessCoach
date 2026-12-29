@@ -1,7 +1,7 @@
 // Accueil : Elo estimé, quoi faire aujourd'hui, les cinq étapes.
 import { asset, chesscomElo, content, currentEstimate, openingsData, states } from "../app.js";
 import * as db from "../db.js";
-import { courseStates, nextInCourse, nextLesson, notationKey, openingStates, stageFor, strategyKey } from "../path.js";
+import { breviaryKey, courseStates, nextInCourse, nextLesson, notationKey, openingStates, stageFor, strategyKey } from "../path.js";
 import { estimateText } from "../rating.js";
 import { interrupted } from "../resume.js";
 import { dueTags, tagStates } from "../training.js";
@@ -10,7 +10,7 @@ import { dailyCard, dailyState } from "./daily.js";
 
 export async function hub() {
   if ((await db.setting("startElo")) === null) return onboarding();
-  const [data, est, progress, chesscom, games, mistakes, reviews, runs, book, letters, plans, waiting, today] = await Promise.all([
+  const [data, est, progress, chesscom, games, mistakes, reviews, runs, book, letters, plans, principles, waiting, today] = await Promise.all([
     content(),
     currentEstimate(),
     states(),
@@ -22,6 +22,7 @@ export async function hub() {
     openingsData(),
     asset("generated/notation.json"),
     asset("generated/strategy.json"),
+    asset("generated/tartakover.json"),
     interrupted(),
     dailyState(Date.now()),
   ]);
@@ -56,6 +57,7 @@ export async function hub() {
   };
   const reading = course("Lire les coups", "Fa7, Cbd6, exd8=D+ : la notation, de la case au livre.", "notation", notationKey, letters, est.elo < 1000);
   const planning = course("Stratégie avec Capablanca", "Que faire quand il n'y a rien à prendre ?", "strategy", strategyKey, plans, est.elo >= 1000);
+  const breviary = course("Principes avec Tartakover", "Roquer, frapper en f7, oser un gambit, suivre un plan.", "tartakover", breviaryKey, principles, false);
   const play = open
     ? `<a class="btn" href="#/play/${open.id}">Reprendre la partie en cours</a>`
     : `<a class="btn" href="#/play">Jouer une partie qui compte pour l'Elo</a>`;
@@ -66,7 +68,7 @@ export async function hub() {
 <div class="row"><a class="btn" href="#/progress">Mon bilan de progression</a></div></div>
 ${dailyCard(today)}
 <div class="card"><b>Ou choisis toi-même</b>${resume}${lesson}${opening}${review}<div class="row">${play}</div></div>
-${est.elo < 1000 ? reading + planning : planning + reading}
+${est.elo < 1000 ? reading + breviary + planning : planning + breviary + reading}
 ${data.stages.map((s) => stageCard(data, progress, s, s === here, waiting)).join("")}`,
   };
 }

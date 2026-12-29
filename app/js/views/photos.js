@@ -8,16 +8,14 @@ import { boardAt, isPhotoGame, movesOf, newPhotoGame, savePhotoGame, squaresOf, 
 import { certain, findLines, following, positions } from "../reconstruct.js";
 import { legalCodes } from "../session.js";
 import { canReach, decisive, losses, reachable, SAMPLE, solve } from "../solve.js";
-import { $, BOARD, day, errorCard, esc, fr, on, pawns, plural, refresh, RESULT, top } from "../ui.js";
+import { $, BOARD, day, errorCard, esc, fr, NAMES, on, pawns, PIECE_CODES, pieceKey, plural, refresh, RESULT, she, top } from "../ui.js";
 import { Photo, refineCorners, validCorners } from "../vision.js";
 
 const SIZE = 1280; // plus grand côté de la photo analysée
 const TOO_FAR = 1; // la photo, lue sans les règles, ressemble nettement plus à autre chose (en cases)
 const FLAT = 6; // contraste sous lequel aucun damier n'est visible entre les coins
 const LABELS = ["a1", "h1", "h8", "a8"];
-const NAMES = ["", "pion", "cavalier", "fou", "tour", "dame", "roi"];
 const FEW = 4; // jusqu'à ce nombre de suites, on demande directement les coups
-const she = (piece) => [4, 5].includes(piece & 7);
 
 export async function photos() {
   const all = (await db.all("imported")).filter(isPhotoGame).sort((a, b) => b.played - a.played);
@@ -475,8 +473,6 @@ ${sure.length ? `<p class="muted">Coups retrouvés : ${esc(text(startFen, [...mo
     box.innerHTML = `<p><b>${verdict}</b> Meilleur coup ${board.turn() === "w" ? "blanc" : "noir"} : <b class="ok">${esc(fr(board.move(result.best).san))}</b>.</p>`;
   }
 
-  const pieceKey = (code, on = false) => `<button class="piece" data-piece="${code}" aria-pressed="${on}" aria-label="${code ? `${NAMES[code & 7]} ${code >> 3 ? "noir" : "blanc"}${she(code) ? (code >> 3 ? "e" : "he") : ""}` : "Vider la case"}">${code ? `<svg viewBox="0 0 45 45"><use href="#${code >> 3 ? "b" : "w"}${" pnbrqk"[code & 7]}" width="45" height="45"/></svg>` : "✕"}</button>`;
-
   /** Correction case par case : on choisit une pièce, puis on touche les cases. */
   function edit(b, { start = false } = {}) {
     compare();
@@ -486,7 +482,7 @@ ${sure.length ? `<p class="muted">Coups retrouvés : ${esc(text(startFen, [...mo
       show({ b: now });
       const key = (code) => pieceKey(code, code === piece);
       say(`<p><b>${start ? "Position de départ." : "Corrige la position."}</b> Choisis une pièce, puis touche ses cases.${start ? " Vérifie le type des pièces : je vois mal lequel c'est." : ""}</p>
-<div class="palette">${[6, 5, 4, 3, 2, 1, 0, 14, 13, 12, 11, 10, 9].map(key).join("")}</div>
+<div class="palette">${PIECE_CODES.map(key).join("")}</div>
 ${start ? '<label>C\'est aux<select id="turn"><option value="w">blancs de jouer</option><option value="b">noirs de jouer</option></select></label>' : ""}
 <div class="row"><button class="btn main" id="ok">Valider la position</button><button class="btn" id="corners">Replacer les coins</button></div><div id="err"></div>`);
       if (start) {

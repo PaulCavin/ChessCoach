@@ -178,12 +178,15 @@ async function main() {
   await page.locator("#color").selectOption("black");
   await page.locator("#go").tap();
   let game;
+  let seen = 0;
   for (let guard = 0; guard < 300; guard++) {
     await page.waitForFunction(() => /À toi de jouer|Gagné|Perdu|Nulle/.test(document.querySelector("#panel")?.textContent));
     game = (await rows("games")).at(-1);
     if (game.result) break;
     const board = new Chess(game.startFen);
     game.moves.forEach((m) => board.move(m));
+    assert.ok(board.turn() === "b" && game.moves.length > seen, "le test joue trop tôt");
+    seen = game.moves.length;
     const moves = board.moves({ verbose: true });
     const move = moves[(guard * 7919) % moves.length];
     if (guard === 4) {
@@ -191,8 +194,10 @@ async function main() {
       await page.reload(); // Android ferme l'appli en pleine partie
       await page.getByText("À toi de jouer").waitFor();
     }
+    const before = await page.locator("#moves").textContent();
     await tap(move.from + move.to + (move.promotion ? "q" : ""));
-    await page.waitForFunction((n) => document.querySelector("#moves").textContent.split(" ").length > n, game.moves.length + 1);
+    // Attendre que le coup soit affiché : le panneau dit encore « À toi de jouer » pendant son enregistrement.
+    await page.waitForFunction((text) => document.querySelector("#moves").textContent !== text, before);
   }
   assert.ok(game.result, "la partie doit se terminer");
   await page.getByText(/Moment 1 sur/).waitFor({ timeout: 120000 });
@@ -322,12 +327,19 @@ async function main() {
   step("exercices interrompus puis repris");
 
   // --- cours de stratégie ---
-  const plans = await page.evaluate(async () => (await import("./js/app.js")).asset("generated/strategy.json"));
+  const plans = await page.evaluate(async () => {
+    const { asset } = await import("./js/app.js");
+    return { strategy: await asset("generated/strategy.json"), tartakover: await asset("generated/tartakover.json") };
+  });
+  await go("#/tartakover", "Principes avec Tartakover");
+  await shot("28-tartakover");
   await go("#/strategy", "Stratégie avec Capablanca");
   await shot("28-strategie");
-  for (const id of ["toutes-les-pieces", "menace", "pion-passe"]) {
-    const x = plans.find((l) => l.id === id);
-    await go(`#/strategy/${id}`, x.title);
+  const walked = [["strategy", "toutes-les-pieces"], ["strategy", "menace"], ["strategy", "pion-passe"], ["tartakover", "roquer"], ["tartakover", "f7"], ["tartakover", "plan"]];
+  for (const [course, id] of walked) {
+    const x = plans[course].find((l) => l.id === id);
+    await go(`#/${course}/${id}`, x.title);
+    if (id === "roquer") await shot("29-lecon-tartakover");
     if (id === "menace") await shot("29-lecon-strategie");
     await page.locator("#start").tap();
     for (const [n, item] of x.items.entries()) {
@@ -356,7 +368,9 @@ async function main() {
         await tap(s.move.slice(0, -1));
         if (s.note) {
           if (id === "menace" && i === 0) await shot("32-note");
-          assert.match(await page.locator(".compare").innerText(), /Capablanca[\s\S]*[+−-]?\d,\d/);
+          if (id === "roquer" && i === 6) await shot("32-note-tartakover");
+          const text = await page.locator(".compare").innerText();
+          assert.ok(text.includes(item.who) && /\d,\d/.test(text), text);
           await page.locator("#go").tap();
         }
       }
@@ -373,7 +387,7 @@ async function main() {
     await page.getByText(`${total} sur ${total} du premier coup`).waitFor(); // « aussi bon » ne compte pas comme une faute
     await page.getByText("Prochaine révision").waitFor();
   }
-  step("cours de stratégie");
+  step("cours de stratégie et de Tartakover");
 
   // --- adversaire au répertoire inhabituel ---
   const style = content.styles.find((s) => s.id === "orang-outan");

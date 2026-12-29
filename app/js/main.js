@@ -5,6 +5,7 @@ import { start as startUpdates } from "./update.js";
 import { about, settings } from "./views/settings.js";
 import { daily } from "./views/daily.js";
 import { endgame, endgames } from "./views/endgames.js";
+import { book, bookPage } from "./views/book.js";
 import { games, gameReport } from "./views/games.js";
 import { hub } from "./views/hub.js";
 import { lesson } from "./views/lesson.js";
@@ -13,7 +14,7 @@ import { gambits, opening, openings } from "./views/openings.js";
 import { photoGame, photos } from "./views/photos.js";
 import { board, setup } from "./views/play.js";
 import { progress } from "./views/progress.js";
-import { strategy, strategyLesson } from "./views/strategy.js";
+import { breviary, breviaryLesson, strategy, strategyLesson } from "./views/strategy.js";
 import { mistakes, tactics, train } from "./views/train.js";
 
 const ROUTES = [
@@ -28,6 +29,10 @@ const ROUTES = [
   [/^\/notation\/([\w-]+)$/, "", notationLesson],
   [/^\/strategy$/, "", strategy],
   [/^\/strategy\/([\w-]+)$/, "", strategyLesson],
+  [/^\/book$/, "", book],
+  [/^\/book\/(\d+)$/, "", bookPage],
+  [/^\/tartakover$/, "", breviary],
+  [/^\/tartakover\/([\w-]+)$/, "", breviaryLesson],
   [/^\/openings$/, "openings", openings],
   [/^\/gambits$/, "openings", gambits],
   [/^\/openings\/([\w-]+)$/, "openings", opening],

@@ -33,6 +33,7 @@ jobs:
           BROWSER=firefox node tests/app/update.cjs "$RUNNER_TEMP/www"
           node tests/app/e2e.cjs "$RUNNER_TEMP/www"
           node tests/app/photos.cjs "$RUNNER_TEMP/www"
+          node tests/app/book.cjs "$RUNNER_TEMP/www"
       - name: Chess.com autorise toujours les autres sites à lire son API (information)
         continue-on-error: true
         run: |
