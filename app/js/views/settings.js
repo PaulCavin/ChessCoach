@@ -1,6 +1,7 @@
 // Réglages : sauvegarde, niveau de départ, installation, licences ; et l'explication de l'Elo.
 import * as db from "../db.js";
 import { day, errorCard, esc, on, plural, refresh, top } from "../ui.js";
+import { check, version } from "../update.js";
 
 let installer = null; // proposition d'installation de Chrome, à garder jusqu'au toucher
 addEventListener("beforeinstallprompt", (event) => {
@@ -13,15 +14,16 @@ addEventListener("appinstalled", () => (installer = null));
 const standalone = () => matchMedia("(display-mode: standalone)").matches;
 
 export async function settings() {
-  const [runs, games, imported, last] = await Promise.all([
+  const [runs, games, imported, last, installed] = await Promise.all([
     db.all("runs"),
     db.all("games"),
     db.all("imported"),
     db.setting("lastBackup"),
+    version(),
   ]);
   const install = standalone()
     ? ""
-    : `<div class="card"><b>Installer l'appli</b><p class="muted">${installer ? "Elle s'ouvrira comme les autres applis, même sans réseau." : "Dans Chrome : menu ⋮, puis « Ajouter à l'écran d'accueil », puis « Installer »."}</p>${installer ? '<div class="row"><button class="btn main" id="install">Installer</button></div>' : ""}</div>`;
+    : `<div class="card"><b>Installer l'appli</b><p class="muted">${installer ? "Elle s'ouvrira comme les autres applis, même sans réseau." : "Dans le menu ⋮ du navigateur : « Installer » ou « Ajouter à l'écran d'accueil »."}</p>${installer ? '<div class="row"><button class="btn main" id="install">Installer</button></div>' : ""}</div>`;
   return {
     html: `${top("Réglages", "#/", "Parcours")}${install}
 <div class="card"><b>Sauvegarde</b><p class="muted">Tes données ne sont que sur ce téléphone : ${plural(runs.length, "leçon")}, ${plural(games.length, "partie")} contre le coach, ${plural(imported.length, "partie")} importée${imported.length > 1 ? "s" : ""}. Effacer les données de Chrome les efface aussi.</p>
@@ -29,6 +31,7 @@ export async function settings() {
 <div class="row"><button class="btn main" id="save">Enregistrer une sauvegarde</button></div>
 <label>Restaurer une sauvegarde<input type="file" id="file" accept=".json,application/json" style="margin-top:8px;max-width:100%"></label><div id="msg"></div></div>
 <div class="card"><b>Niveau de départ</b><p class="muted">Tu peux le redéclarer. Tes parties sont gardées et continuent de compter.</p><div class="row"><button class="btn" id="level">Changer mon niveau de départ</button></div></div>
+<div class="card"><b>Mise à jour</b><p class="muted" id="fresh" role="status">${installed ? `Version installée : ${esc(installed)}.` : "Appli pas encore installée hors connexion."}</p><div class="row"><button class="btn" id="check">Chercher une mise à jour</button></div></div>
 <div class="card"><b>À propos</b><p class="muted">ChessCoach est un logiciel libre (licence MIT). Il contient <a href="vendor/stockfish/COPYING.txt">Stockfish 19 (GPL v3)</a>, compilé par le projet <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Stockfish.js</a>, et <a href="vendor/chess.LICENSE.txt">chess.js (BSD)</a>. Pièces dessinées par Colin M.L. Burnett (BSD). <a href="https://github.com/PaulCavin/ChessCoach" target="_blank" rel="noopener">Code source</a>.</p></div>`,
     ready() {
       const msg = document.getElementById("msg");
@@ -36,6 +39,20 @@ export async function settings() {
         await installer.prompt();
         installer = null;
         refresh();
+      });
+      on("check", async () => {
+        const button = document.getElementById("check");
+        const fresh = document.getElementById("fresh");
+        button.disabled = true;
+        fresh.textContent = "Recherche en cours…";
+        try {
+          const ready = (await check()) === "ready";
+          fresh.textContent = ready ? "Une nouvelle version est prête : le bouton est en haut de l'écran." : `Tu as la dernière version (${installed}).`;
+          if (ready) scrollTo(0, 0);
+        } catch {
+          fresh.textContent = "Vérification impossible. Es-tu connecté à Internet ?";
+        }
+        button.disabled = false;
       });
       on("level", () => db.setSetting("startElo", null).then(() => (location.hash = "#/")));
       on("save", async () => {

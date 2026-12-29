@@ -610,7 +610,7 @@ de lancer l'appli autonome tout de suite : cette décision remplace l'ordre de D
 **Choix.**
 - `app/` : fichiers statiques, modules JavaScript sans framework ni étape de compilation. Publication sur GitHub Pages
   par `.github/workflows/app.yml`, après les tests. Le service worker copie tous les fichiers à l'installation ; une
-  mise à jour attend l'ouverture suivante.
+  mise à jour attend l'ouverture suivante (corrigé le 2026-12-28, voir le complément).
 - **Oracle inchangé** : Stockfish 19 « lite » en WebAssembly (GPL v3, fichiers et licence dans `app/vendor/`) et
   chess.js pour les règles. Aucun LLM dans l'appli.
 - **Une seule source** : `python -m chesscoach.app.build` exporte leçons, adversaires et échiquier depuis le code
@@ -645,6 +645,16 @@ version Termux surestime son adversaire à 1700. Les niveaux 2200 et 2400 n'ont 
 (`access-control-allow-origin: *`, contrôlé par la CI), mais elle refuse un navigateur automatisé lancé depuis un
 serveur : l'essai complet n'a donc pas pu être fait. Des développeurs signalent aussi des refus intermittents. D'où les
 nouveaux essais automatiques et, en secours, l'import d'un PGN.
+
+### Complément : mises à jour (2026-12-28, retour de l'utilisateur)
+
+Une version en ligne n'arrivait pas sur le téléphone : elle attendait que toutes les fenêtres de l'appli soient fermées, ce
+qu'un onglet oublié ou l'appli gardée en mémoire par Android empêche. Règles (`app/js/update.js`) :
+- Prête au lancement : affichée tout de suite, avec un rechargement. Seul le choix de la version servie change (`app/sw.js`) :
+  remplacer le service worker page ouverte figeait parfois Chrome.
+- Arrivée pendant l'utilisation : un bouton « Mettre à jour », pour ne pas couper une partie.
+- Recherche à chaque retour dans l'appli, et à la demande dans Réglages, qui affiche la version installée.
+- Une version d'avant ces règles est remplacée d'office, sans recharger la page ouverte.
 
 ---
 

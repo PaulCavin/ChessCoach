@@ -1,6 +1,7 @@
 // Démarrage et navigation. Chaque écran est une fonction (paramètres) -> {html, ready}.
 import { PIECES } from "../generated/board.js";
 import { $, errorCard, top } from "./ui.js";
+import { start as startUpdates } from "./update.js";
 import { about, settings } from "./views/settings.js";
 import { daily } from "./views/daily.js";
 import { endgame, endgames } from "./views/endgames.js";
@@ -76,6 +77,6 @@ $("#pieces").outerHTML = PIECES;
 addEventListener("hashchange", show);
 show();
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch((e) => console.error(e));
-// Demande à Chrome de ne pas effacer les données quand le téléphone manque de place.
+startUpdates().catch((e) => console.error(e));
+// Demande au navigateur de ne pas effacer les données quand le téléphone manque de place.
 navigator.storage?.persist?.().catch(() => {});
