@@ -23,7 +23,7 @@ export async function settings() {
   ]);
   const install = standalone()
     ? ""
-    : `<div class="card"><b>Installer l'appli</b><p class="muted">${installer ? "Elle s'ouvrira comme les autres applis, même sans réseau." : "Dans Chrome : menu ⋮, puis « Ajouter à l'écran d'accueil », puis « Installer »."}</p>${installer ? '<div class="row"><button class="btn main" id="install">Installer</button></div>' : ""}</div>`;
+    : `<div class="card"><b>Installer l'appli</b><p class="muted">${installer ? "Elle s'ouvrira comme les autres applis, même sans réseau." : "Dans le menu ⋮ du navigateur : « Installer » ou « Ajouter à l'écran d'accueil »."}</p>${installer ? '<div class="row"><button class="btn main" id="install">Installer</button></div>' : ""}</div>`;
   return {
     html: `${top("Réglages", "#/", "Parcours")}${install}
 <div class="card"><b>Sauvegarde</b><p class="muted">Tes données ne sont que sur ce téléphone : ${plural(runs.length, "leçon")}, ${plural(games.length, "partie")} contre le coach, ${plural(imported.length, "partie")} importée${imported.length > 1 ? "s" : ""}. Effacer les données de Chrome les efface aussi.</p>

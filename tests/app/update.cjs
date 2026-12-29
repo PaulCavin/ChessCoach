@@ -1,14 +1,18 @@
 // Une nouvelle version doit arriver sur le téléphone. Demande Playwright et Chromium :
 //   python -m chesscoach.app.build --site /tmp/www/ChessCoach
-//   node tests/app/update.cjs /tmp/www
+//   node tests/app/update.cjs /tmp/www [ancien site]
+// BROWSER=firefox : même parcours sous Firefox, qu'utilise le joueur.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
-const { chromium, devices } = require("playwright");
+const playwright = require("playwright");
 
 // `legacy` : un site construit avec une ancienne version de l'appli, à la place de celle imitée ici.
 const [root, legacy] = process.argv.slice(2);
+const engine = process.env.BROWSER || "chromium";
+const { isMobile, defaultBrowserType, userAgent, ...pixel } = playwright.devices["Pixel 7"];
+const device = engine === "chromium" ? { ...pixel, isMobile, userAgent } : pixel; // isMobile n'existe que sous Chromium
 const TYPES = { html: "text/html", js: "text/javascript", css: "text/css", json: "application/json", svg: "image/svg+xml",
   png: "image/png", wasm: "application/wasm", webmanifest: "application/manifest+json" };
 const OLD_START = 'navigator.serviceWorker.register("sw.js")';
@@ -45,9 +49,9 @@ const server = http.createServer((request, response) => {
 async function main() {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const home = `http://127.0.0.1:${server.address().port}/ChessCoach/`;
-  const browser = await chromium.launch();
+  const browser = await playwright[engine].launch();
   const phone = async () => {
-    const context = await browser.newContext({ ...devices["Pixel 7"], locale: "fr-FR" });
+    const context = await browser.newContext({ ...device, locale: "fr-FR" });
     context.setDefaultTimeout(20000);
     const page = await context.newPage();
     await page.goto(home);
@@ -113,7 +117,7 @@ async function main() {
   console.log("ancienne version débloquée");
   await browser.close();
   server.close();
-  console.log("tout est bon");
+  console.log(`tout est bon (${engine})`);
 }
 
 main().catch((error) => {

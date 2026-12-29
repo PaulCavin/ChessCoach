@@ -78,5 +78,5 @@ addEventListener("hashchange", show);
 show();
 
 startUpdates().catch((e) => console.error(e));
-// Demande à Chrome de ne pas effacer les données quand le téléphone manque de place.
+// Demande au navigateur de ne pas effacer les données quand le téléphone manque de place.
 navigator.storage?.persist?.().catch(() => {});
